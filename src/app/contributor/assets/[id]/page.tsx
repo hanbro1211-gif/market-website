@@ -12,6 +12,7 @@ import { requireRole } from "@/lib/auth/roles";
 import { aiConfigured } from "@/lib/ai/suggest-metadata";
 import { createClient } from "@/lib/supabase/server";
 import { stagingPreviewUrl } from "@/lib/storage/preview-url";
+import { uploadProcessingConfigured } from "@/lib/processing/config";
 import { formatBytes } from "@/lib/uploads/config";
 
 export const metadata = { title: "Asset" };
@@ -41,8 +42,9 @@ function Releases({ assetId, kind, items, editable }: { assetId: string; kind: "
   );
 }
 
-export default async function AssetEditorPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AssetEditorPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{cleanup?:string}> }) {
   const { id } = await params;
+  const {cleanup}=await searchParams;
   if (!z.string().uuid().safeParse(id).success) notFound();
   const { user } = await requireRole(["contributor"]);
   const supabase = await createClient();
@@ -56,7 +58,7 @@ export default async function AssetEditorPage({ params }: { params: Promise<{ id
     supabase.from("asset_metadata").select("*").eq("asset_id", id).maybeSingle(),
     supabase.from("asset_categories").select("id, slug, name").order("sort_order"),
     supabase.from("asset_previews").select("kind, storage_key").eq("asset_id", id),
-    supabase.from("asset_uploads").select("scan_status").eq("asset_id", id).maybeSingle(),
+    supabase.from("asset_uploads").select("scan_status,intake_provider,status").eq("asset_id", id).maybeSingle(),
     supabase.from("model_releases").select("id, holder_name, signed_on").eq("asset_id", id).order("created_at"),
     supabase.from("property_releases").select("id, holder_name, signed_on").eq("asset_id", id).order("created_at"),
     supabase.from("asset_review_events").select("id,decision,reason,feedback,created_at").eq("asset_id",id).order("id",{ascending:false}),
@@ -94,8 +96,10 @@ export default async function AssetEditorPage({ params }: { params: Promise<{ id
             <div className="flex justify-between py-2"><dt className="text-navy-500">Processing</dt><dd><StatusBadge value={asset.processing_status} /></dd></div>
             <div className="flex justify-between py-2"><dt className="text-navy-500">Security scan</dt><dd className="capitalize">{(upload?.scan_status ?? "pending").replace("_", " ")}</dd></div>
           </dl>
+          {cleanup === "failed" && <p role="alert" className="text-sm text-red-700">Could not remove the private draft. Please retry deletion.</p>}
+          {upload?.intake_provider === "supabase-test" && asset.processing_status === "blocked" && <p className="text-sm text-amber-800">Test file stored privately. It cannot be submitted or listed until the media worker scans and watermarks it.</p>}
           {asset.processing_error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{asset.processing_error}</p>}
-          {editable && ["failed", "pending", "blocked"].includes(asset.processing_status) && (
+          {editable && uploadProcessingConfigured() && ["failed", "pending", "blocked"].includes(asset.processing_status) && (
             <form action={retryProcessing.bind(null, id)}><Button variant="outline" size="sm" type="submit">Retry processing</Button></form>
           )}
           {asset.status === "uploading" && <form action={deleteDraft.bind(null, id)}><Button variant="ghost" size="sm" type="submit">Delete draft</Button></form>}
