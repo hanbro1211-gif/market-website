@@ -52,13 +52,14 @@ export default async function AssetEditorPage({ params }: { params: Promise<{ id
     .eq("id", id).eq("contributor_id", user.id).maybeSingle();
   if (!asset) notFound();
 
-  const [{ data: meta }, { data: cats }, { data: prevs }, { data: upload }, models, props] = await Promise.all([
+  const [{ data: meta }, { data: cats }, { data: prevs }, { data: upload }, models, props, history] = await Promise.all([
     supabase.from("asset_metadata").select("*").eq("asset_id", id).maybeSingle(),
     supabase.from("asset_categories").select("id, slug, name").order("sort_order"),
     supabase.from("asset_previews").select("kind, storage_key").eq("asset_id", id),
     supabase.from("asset_uploads").select("scan_status").eq("asset_id", id).maybeSingle(),
     supabase.from("model_releases").select("id, holder_name, signed_on").eq("asset_id", id).order("created_at"),
     supabase.from("property_releases").select("id, holder_name, signed_on").eq("asset_id", id).order("created_at"),
+    supabase.from("asset_review_events").select("id,decision,reason,feedback,created_at").eq("asset_id",id).order("id",{ascending:false}),
   ]);
   if (!meta) notFound();
 
@@ -66,6 +67,7 @@ export default async function AssetEditorPage({ params }: { params: Promise<{ id
   const slugOf = (cid: number | null) => categories.find((c) => c.id === cid)?.slug ?? "";
   const previewKey = prevs?.find((p) => p.kind === "preview_image")?.storage_key;
   const preview = await stagingPreviewUrl(previewKey);
+  const video = await stagingPreviewUrl(prevs?.find((p) => p.kind === "preview_video")?.storage_key);
   const editable = ["uploading", "rejected"].includes(asset.status);
   const ready = asset.processing_status === "succeeded";
 
@@ -81,8 +83,8 @@ export default async function AssetEditorPage({ params }: { params: Promise<{ id
         <div className="space-y-4">
           <div className="overflow-hidden rounded-md bg-gray-100">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {preview ? <img src={preview} alt={meta.title} className="w-full object-contain" /> : <div className="grid aspect-[4/3] place-items-center px-6 text-center text-sm text-navy-500">
-              {asset.processing_status === "failed" ? "Preview could not be generated." : asset.processing_status === "blocked" ? "Preview unavailable until video processing is connected." : "Preview is being generated…"}</div>}
+            {video ? <video src={video} poster={preview ?? undefined} controls preload="metadata" className="w-full" /> : preview ? <img src={preview} alt={meta.title} className="w-full object-contain" /> : <div className="grid aspect-[4/3] place-items-center px-6 text-center text-sm text-navy-500">
+              {asset.processing_status === "failed" ? "Preview could not be generated." : asset.processing_status === "blocked" ? "Processing is paused. Try again once the worker is available." : "Preview is being generated…"}</div>}
           </div>
           <dl className="divide-y divide-line text-sm">
             {([["File", asset.original_filename], ["Size", formatBytes(Number(asset.file_size_bytes))], ["Type", asset.media_type],
@@ -112,15 +114,21 @@ export default async function AssetEditorPage({ params }: { params: Promise<{ id
           {meta.contains_people && <Releases assetId={id} kind="model" items={(models.data ?? []) as Release[]} editable={editable} />}
           {meta.contains_property && <Releases assetId={id} kind="property" items={(props.data ?? []) as Release[]} editable={editable} />}
 
+          <section className="rounded-md border border-line p-4">
+            <h2 className="mb-3 font-medium">Review history</h2>
+            {history.error ? <p className="text-sm text-red-700">Review history is temporarily unavailable.</p> : !(history.data ?? []).length ? <p className="text-sm text-navy-500">No review events yet.</p> : <ul className="space-y-3 text-sm">{history.data!.map(e => <li key={e.id} className="border-b border-line pb-2"><p className="font-medium capitalize">{e.decision}{e.reason ? ` · ${e.reason}` : ""}</p><p className="text-navy-500">{new Date(e.created_at).toLocaleString("en")}</p>{e.feedback && <p className="whitespace-pre-wrap">{e.feedback}</p>}</li>)}</ul>}
+            {asset.status === "rejected" && <p className="mt-2 text-sm">Correct the issues described above and resubmit for review. For file-quality issues, upload a new asset.</p>}
+          </section>
           {editable ? (
             <section className="rounded-md border border-line p-4"><h2 className="mb-3 font-medium">Submit for review</h2>
               {ready ? <SubmitForm assetId={id} /> : <p className="text-sm text-navy-500">Available once file processing has finished successfully.</p>}</section>
           ) : (
             <p className="rounded-md border border-line p-4 text-sm text-navy-700">
-              {asset.status === "in_review" ? "Submitted for review. The review pipeline arrives in the next release; this asset is not published." : "This asset can no longer be edited."}</p>
+              {asset.status === "in_review" ? "Submitted for review. Your asset is not published until approved." : "This asset can no longer be edited."}</p>
           )}
         </div>
       </div>
     </ContributorShell>
   );
 }
+

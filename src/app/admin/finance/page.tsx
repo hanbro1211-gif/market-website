@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/flash";
-import { decideRefund, finishPayout, retryRefund, reviewPayout, setContributorVerification, setPayoutProfileStatus } from "./actions";
+import { decideRefund, finishPayout, retryRefund, reviewPayout, setPayoutProfileStatus } from "./actions";
 import { requireRole } from "@/lib/auth/roles";
 import { formatMoney } from "@/lib/payments/money";
 import { getCurrency } from "@/lib/marketplace/queries";
@@ -13,12 +14,11 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   await requireRole(["admin"]);
   const { error, notice } = await searchParams;
   const supabase = await createClient();
-  const [cur, sum, payouts, refunds, pendingContrib, pendingPayoutProfiles, review] = await Promise.all([
+  const [cur, sum, payouts, refunds, pendingPayoutProfiles, review] = await Promise.all([
     getCurrency(),
     supabase.rpc("admin_finance_summary"),
     supabase.from("contributor_payouts").select("id, contributor_id, amount_minor, status, requested_at, profiles(display_name)").in("status", ["requested", "approved"]).order("requested_at"),
     supabase.from("refunds").select("id, purchase_id, reason, status, created_at, purchases(total_minor, currency, method)").in("status", ["requested", "approved"]).order("created_at"),
-    supabase.from("contributor_profiles").select("user_id, verification_status, profiles(display_name)").in("verification_status", ["unverified", "pending"]).limit(50),
     supabase.from("contributor_payout_profiles").select("contributor_id, provider_account_ref, profiles(display_name)").eq("status", "pending").limit(50),
     supabase.from("purchases").select("id, total_minor, currency, created_at").eq("status", "needs_review").limit(50),
   ]);
@@ -76,17 +76,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         </ul>
       )}
 
-      <h2 className="mb-2 mt-8 font-medium">Contributor identity verification</h2>
-      {(pendingContrib.data ?? []).length === 0 ? <p className="text-sm text-navy-500">None awaiting.</p> : (
-        <ul className="divide-y divide-line rounded-md border border-line text-sm">
-          {(pendingContrib.data ?? []).map((c) => (
-            <li key={c.user_id as string} className="flex items-center justify-between p-3"><span>{name(c.profiles)} · {c.verification_status as string}</span>
-              <form className="flex gap-2"><Button size="sm" formAction={setContributorVerification.bind(null, c.user_id as string, "verified")}>Verify</Button>
-                <Button size="sm" variant="outline" formAction={setContributorVerification.bind(null, c.user_id as string, "rejected")}>Reject</Button></form></li>
-          ))}
-        </ul>
-      )}
-      <p className="mt-1 text-xs text-navy-500">Verify only after checking identity documents through a process that meets your legal obligations; the platform does not collect them yet.</p>
+      <p className="mt-8 text-sm"><Link className="text-accent" href="/admin/compliance">Manage identity and tax verification →</Link></p>
 
       <h2 className="mb-2 mt-8 font-medium">Payout details awaiting verification</h2>
       {(pendingPayoutProfiles.data ?? []).length === 0 ? <p className="text-sm text-navy-500">None awaiting.</p> : (
@@ -107,3 +97,4 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     </div>
   );
 }
+

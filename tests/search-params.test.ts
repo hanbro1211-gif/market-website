@@ -27,14 +27,15 @@ describe("buildQuery", () => {
 });
 
 describe("media helpers", () => {
-  it("builds CDN urls only when configured", () => {
-    delete process.env.NEXT_PUBLIC_MEDIA_CDN_URL;
+  it("builds only branded preview routes, never arbitrary CDN keys", () => {
     expect(mediaUrl("a/b.jpg")).toBeNull();
-    process.env.NEXT_PUBLIC_MEDIA_CDN_URL = "https://cdn.example.com/";
-    expect(mediaUrl("/a/b.jpg")).toBe("https://cdn.example.com/a/b.jpg");
+    const id = "cd5fe7af-4581-460c-a289-1a757f25e810";
+    expect(mediaUrl(`previews/${id}/brand-v1/thumb.webp`)).toBe(`/api/preview/${id}/thumbnail`);
+    expect(mediaUrl(`previews/${id}/thumb.webp`)).toBeNull();
   });
   it("formats duration and megapixels", () => {
     expect(formatDuration(75)).toBe("1:15");
     expect(megapixels(4000, 3000)).toBe("12.0");
   });
 });
+

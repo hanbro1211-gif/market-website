@@ -157,8 +157,9 @@ export async function savePayoutProfile(fd: FormData): Promise<void> {
   const ref = z.string().trim().min(3).max(200).safeParse(fd.get("ref"));
   if (!ref.success) return back("/contributor/payouts", "Enter your payout destination (3-200 characters).");
   // Changing details resets verification: staff must re-verify before the next payout.
-  await createAdminClient().from("contributor_payout_profiles").upsert(
+  const { error: saveError } = await createAdminClient().from("contributor_payout_profiles").upsert(
     { contributor_id: user.id, provider: "manual", provider_account_ref: ref.data, status: "pending", updated_at: new Date().toISOString() }, { onConflict: "contributor_id" });
+  if (saveError) return back("/contributor/payouts", "Could not save payout details.");
   revalidatePath("/contributor/payouts");
   redirect("/contributor/payouts?notice=Saved.%20Staff%20will%20verify%20your%20details.");
 }
@@ -180,3 +181,4 @@ export async function cancelPayout(payoutId: string, _fd: FormData): Promise<voi
   revalidatePath("/contributor/payouts");
   redirect("/contributor/payouts?notice=Request%20canceled");
 }
+
