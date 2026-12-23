@@ -27,3 +27,7 @@ Check the existing connection separately using `npm.cmd run check:connection` fr
 `npm run typecheck`, `npm test`, `npm run build`, `npm run check:connection`.
 
 Launch limitations: No integrated Phase 4 moderation engine or complete Phase 5 admin console; R2/S3 and Inngest credentials are necessary for upload processing; licensing terms and payment/payout workflows have not been approved for real commerce. Real payments must remain disabled. The preview can show an empty catalogue truthfully rather than fake assets, or an unavailable notice if the database is unreachable.
+
+## Dependency security check
+
+The updated Next.js, Sharp, Zod and PostCSS versions were type-checked, built and smoke-tested, and `npm audit --omit=dev` returned zero known vulnerabilities at the time of testing. The Inngest SDK uses the pinned Zod override; real upload jobs still need integration testing with dedicated storage and signing keys before activation. This is not a full security audit or an endorsement of live commerce.

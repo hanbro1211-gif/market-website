@@ -33,7 +33,7 @@ export async function buildPreviews(input: Buffer, ext: string): Promise<ImageRe
   }
   const opts = { limitInputPixels: 268_402_689, failOn: "error" as const, ...(isSvg ? { density: 144 } : {}) };
 
-  let meta: sharp.Metadata;
+  let meta: Awaited<ReturnType<ReturnType<typeof sharp>['metadata']>>;
   try {
     meta = await sharp(input, opts).metadata();
   } catch {
