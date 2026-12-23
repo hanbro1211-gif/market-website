@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ContributorShell } from "@/components/contributor/shell";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -14,27 +15,30 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const { user } = await requireRole(["contributor"]);
   const { error, notice } = await searchParams;
   const supabase = await createClient();
-  const [cur, bal, { data: profile }, { data: cp }, { data: payouts }] = await Promise.all([
+  const [cur, bal, { data: profile }, { data: cp }, { data: payouts }, compliance] = await Promise.all([
     getCurrency(),
     supabase.rpc("contributor_balance"),
     supabase.from("contributor_payout_profiles").select("provider_account_ref, status").eq("contributor_id", user.id).maybeSingle(),
     supabase.from("contributor_profiles").select("verification_status").eq("user_id", user.id).maybeSingle(),
-    supabase.from("contributor_payouts").select("id, amount_minor, status, requested_at, failure_reason, review_note").order("requested_at", { ascending: false }).limit(50),
+    supabase.from("contributor_payouts").select("id, amount_minor, status, requested_at, failure_reason, review_note").eq("contributor_id", user.id).order("requested_at", { ascending: false }).limit(50),
+    supabase.from("contributor_compliance").select("identity_status,tax_status").eq("contributor_id", user.id).maybeSingle(),
   ]);
   const available = Number(((bal.data ?? []) as { available: number }[])[0]?.available ?? 0);
-  const verified = cp?.verification_status === "verified";
+  const verified = cp?.verification_status === "verified" && compliance.data?.identity_status === "verified";
+  const taxVerified = compliance.data?.tax_status === "verified";
   const payoutVerified = profile?.status === "verified";
 
   return (
     <ContributorShell>
       <h1 className="mb-6 text-2xl font-semibold">Payouts</h1>
       <Flash error={error} notice={notice} />
-      <p className="mb-6 text-lg">Available to withdraw: <strong>{formatMoney(available, cur)}</strong></p>
+      <p className="mb-6 text-lg">Available to withdraw: <strong>{bal.error ? "Unavailable" : formatMoney(available, cur)}</strong></p>
 
       <section className="mb-8 max-w-xl rounded-md border border-line p-4 text-sm">
         <h2 className="font-medium">Requirements</h2>
         <ul className="mt-2 space-y-1">
           <li>{verified ? "✓" : "○"} Identity verified by our team {verified ? "" : `(status: ${cp?.verification_status ?? "unverified"})`}</li>
+          <li>{taxVerified ? "✓" : "○"} Tax verification {compliance.error ? "unavailable" : compliance.data?.tax_status ?? "not submitted"} <Link className="text-accent" href="/contributor/verification">Manage identity and tax →</Link></li>
           <li>{payoutVerified ? "✓" : "○"} Payout details verified {profile ? `(status: ${profile.status})` : "(not added)"}</li>
         </ul>
         <form action={savePayoutProfile} className="mt-4 space-y-3">
@@ -44,7 +48,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
         </form>
       </section>
 
-      {verified && payoutVerified && (
+      {verified && taxVerified && payoutVerified && !bal.error && (
         <form action={requestPayout} className="mb-8 flex max-w-sm items-end gap-2">
           <div className="flex-1"><Field id="amount" label={`Amount (${cur})`} inputMode="decimal" placeholder="0.00" required /></div>
           <Button type="submit">Request withdrawal</Button>
@@ -66,3 +70,4 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
     </ContributorShell>
   );
 }
+
