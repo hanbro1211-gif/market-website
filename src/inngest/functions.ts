@@ -10,6 +10,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { BUCKETS, deleteObject, downloadObject, getRange, headObject, putObject } from "@/lib/storage/s3";
 import { verifySignature } from "@/lib/uploads/signatures";
 import { orientationFor } from "@/lib/uploads/metadata";
+import { TEST_ORIGINALS_BUCKET } from "@/lib/uploads/private-test";
+import { uploadProcessingConfigured } from "@/lib/processing/config";
 import { specFor } from "@/lib/uploads/config";
 import { buildPreviews } from "@/lib/processing/image";
 import { buildVideoPreviews } from "@/lib/processing/video";
@@ -117,7 +119,18 @@ export const recoverUploads = inngest.createFunction(
   { cron: "*/5 * * * *" },
   async ({ step }) => {
     const ids = await step.run("find-pending", async () => {
-      const { data, error } = await createAdminClient().from("assets")
+      const db = createAdminClient();
+      // Release test intake only when this worker is intentionally configured for the same bucket.
+      if (uploadProcessingConfigured() && BUCKETS.originals === TEST_ORIGINALS_BUCKET) {
+        const {data: waiting,error: waitingError} = await db.from("asset_uploads").select("asset_id").eq("intake_provider","supabase-test").eq("status","uploaded").limit(12);
+        if (waitingError) throw waitingError;
+        const blocked = (waiting??[]).map(u=>u.asset_id);
+        if (blocked.length) {
+          const {error: releaseError} = await db.from("assets").update({processing_status:"pending",processing_error:null}).eq("processing_status","blocked").in("id",blocked);
+          if (releaseError) throw releaseError;
+        }
+      }
+      const { data, error } = await db.from("assets")
         .select("id,asset_uploads!inner(status)").eq("processing_status", "pending")
         .eq("asset_uploads.status", "uploaded").order("updated_at").limit(20);
       if (error) throw error;

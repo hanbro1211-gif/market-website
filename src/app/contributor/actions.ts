@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BUCKETS, abortMultipart, completeMultipart, createMultipart, deleteObject, getRange, getObjectBuffer, headObject, presignPart, storageConfigured } from "@/lib/storage/s3";
+import { TEST_ORIGINALS_BUCKET } from "@/lib/uploads/private-test";
 import { PART_SIZE, partCount, specFor } from "@/lib/uploads/config";
 import { verifySignature } from "@/lib/uploads/signatures";
 import { parseMetadataForm } from "@/lib/uploads/metadata";
@@ -163,6 +164,24 @@ export async function abortUpload(assetId: string): Promise<{ ok: boolean }> {
 
 export async function deleteDraft(assetId: string, _fd: FormData): Promise<void> {
   uuid.parse(assetId);
+  const { supabase: userDb, asset } = await ownedAsset(assetId);
+  if (!asset || asset.status !== "uploading") redirect("/contributor/assets");
+  const {data: record} = await userDb.from("asset_uploads").select("intake_provider").eq("asset_id",assetId).maybeSingle();
+  if (record?.intake_provider === "supabase-test") {
+    const {data: key,error: abortError} = await userDb.rpc("abort_private_test_upload",{p_asset:assetId});
+    if (abortError || !key) redirect(`/contributor/assets/${assetId}?cleanup=failed`);
+    const {error: removeError} = await userDb.storage.from(TEST_ORIGINALS_BUCKET).remove([key]);
+    if (removeError) redirect(`/contributor/assets/${assetId}?cleanup=failed`);
+    const {error: deleteError} = await userDb.rpc("delete_draft_asset",{p_asset:assetId});
+    if (deleteError) redirect(`/contributor/assets/${assetId}?cleanup=failed`);
+    revalidatePath("/contributor/assets");
+    redirect("/contributor/assets");
+  }
+  if (!storageConfigured() || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    if (record) redirect(`/contributor/assets/${assetId}?cleanup=failed`);
+    await userDb.rpc("delete_draft_asset",{p_asset:assetId});
+    redirect("/contributor/assets");
+  }
   const up = await activeUpload(assetId);
   if (up) {
     if (up.multipart_upload_id) await abortMultipart(BUCKETS.originals, up.storage_key, up.multipart_upload_id).catch(() => {});
@@ -177,7 +196,11 @@ export async function deleteDraft(assetId: string, _fd: FormData): Promise<void>
 
 export async function retryProcessing(assetId: string, _fd: FormData): Promise<void> {
   uuid.parse(assetId);
-  const { asset } = await ownedAsset(assetId);
+  if (!uploadProcessingConfigured()) return;
+  const { asset, supabase } = await ownedAsset(assetId);
+  if (!asset) return;
+  const {data: upload} = await supabase.from("asset_uploads").select("intake_provider").eq("asset_id",assetId).maybeSingle();
+  if (upload?.intake_provider === "supabase-test" && BUCKETS.originals !== TEST_ORIGINALS_BUCKET) return;
   const up = await activeUpload(assetId);
   if (asset && up?.status === "uploaded" && ["failed", "pending", "blocked"].includes(asset.processing_status)) {
     await createAdminClient().from("assets").update({ processing_status: "pending", processing_error: null }).eq("id", assetId);
