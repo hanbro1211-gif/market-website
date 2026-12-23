@@ -1,0 +1,24 @@
+# Deploy on an Always Free Linux VM; no public listener or published ports.
+services:
+  private-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.private-worker
+    env_file:
+      - /etc/mediaflicker/worker.env
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 3m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    volumes:
+      - clamav-signatures:/var/lib/clamav
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+volumes:
+  clamav-signatures:
