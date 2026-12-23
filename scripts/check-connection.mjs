@@ -20,7 +20,9 @@ if (!parsed || parsed.protocol !== "https:" && !["localhost", "127.0.0.1"].inclu
   try {
     const headers = { apikey: key, "Content-Type": "application/json", ...(key.startsWith("eyJ") ? { Authorization: "Bearer " + key } : {}) };
     const categories = await fetch(url + "/rest/v1/asset_categories?select=slug&limit=1", { headers, signal: AbortSignal.timeout(15000) });
-    if (categories.status === 401 || categories.status === 403) {
+    if (!categories.ok && (await categories.clone().json().catch(() => ({}))).code === "42501") {
+      fail("Supabase key accepted, but catalogue permissions are missing. Use the targeted supabase/repair_existing_permissions.sql transaction in the project SQL Editor; never reset the database.");
+    } else if (categories.status === 401 || categories.status === 403) {
       fail("Supabase rejected this URL/key pair (" + categories.status + "). Copy the CURRENT publishable key from that exact project.");
     } else if (!categories.ok) {
       fail("Catalogue table check failed (HTTP " + categories.status + "). Verify Phase 2 is installed; do not reset the database.");

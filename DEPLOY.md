@@ -4,7 +4,7 @@
 
 **Do not run reset.sql or setup_all.sql on your existing database.** Phases 1–3 have been reported as installed. Only apply migrations proven missing; the catalogue needs Phase 2. A new, empty project only can use the combined setup_all.sql. The Phase 6 financial migration is not required to publish a browsing preview and should not be run solely to address a search error.
 
-The public key previously supplied returned HTTP 401 from Supabase. Obtain the current project URL and **publishable** (or legacy **anon**) key from the same project's dashboard. Never enter a secret or service-role key into a NEXT_PUBLIC variable. Do not expose your private keys.
+The old key was rejected by Supabase; the current key was accepted but the existing tables returned PostgreSQL error 42501 (missing grants). Run the targeted `supabase/repair_existing_permissions.sql` transaction once in the existing Supabase project SQL Editor, not the destructive reset. Obtain the current project URL and **publishable** (or legacy **anon**) key from the same project's dashboard. Never enter a secret or service-role key into a NEXT_PUBLIC variable. Do not expose your private keys.
 
 ## Windows — one launcher
 
