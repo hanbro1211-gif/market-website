@@ -7,6 +7,8 @@ import { createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { supabaseStorageMode, supabaseStorageConfigured, privateBucket, privateSignedUrl } from "./supabase-private";
+import { TEST_ORIGINALS_BUCKET, TEST_PREVIEWS_BUCKET } from "@/lib/uploads/private-test";
 
 /**
  * Storage adapter for Cloudflare R2 (preferred) or any S3-compatible service.
@@ -15,11 +17,12 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
  * Buckets: originals (private), staging previews (private; signed URLs). Public previews use authorized, short-lived signed staging URLs.
  */
 export const BUCKETS = {
-  get originals() { return process.env.R2_BUCKET_ORIGINALS ?? ""; },
-  get staging() { return process.env.R2_BUCKET_STAGING ?? ""; },
+  get originals() { return supabaseStorageMode() ? TEST_ORIGINALS_BUCKET : process.env.R2_BUCKET_ORIGINALS ?? ""; },
+  get staging() { return supabaseStorageMode() ? TEST_PREVIEWS_BUCKET : process.env.R2_BUCKET_STAGING ?? ""; },
 };
 
 export function storageConfigured(): boolean {
+  if (supabaseStorageMode()) return supabaseStorageConfigured();
   const e = process.env;
   const endpoint = e.R2_ACCOUNT_ID || e.S3_ENDPOINT;
   return Boolean(endpoint && e.R2_ACCESS_KEY_ID && e.R2_SECRET_ACCESS_KEY && e.R2_BUCKET_ORIGINALS && e.R2_BUCKET_STAGING && e.R2_BUCKET_ORIGINALS !== e.R2_BUCKET_STAGING);
@@ -27,7 +30,7 @@ export function storageConfigured(): boolean {
 
 let client: S3Client | null = null;
 function s3() {
-  if (!storageConfigured()) throw new Error("Storage is not configured");
+  if (supabaseStorageMode() || !storageConfigured()) throw new Error("S3 storage is not configured");
   client ??= new S3Client({
     region: process.env.S3_REGION ?? "auto",
     endpoint: process.env.R2_ACCOUNT_ID ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : process.env.S3_ENDPOINT,
@@ -69,6 +72,11 @@ export async function getRange(bucket: string, key: string, bytes = 4096): Promi
 }
 
 export async function getObjectBuffer(bucket: string, key: string): Promise<Buffer> {
+  if (supabaseStorageMode()) {
+    const { data, error } = await privateBucket(bucket).download(key);
+    if (error || !data) throw new Error("Private media unavailable");
+    return Buffer.from(await data.arrayBuffer());
+  }
   const r = await s3().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
   return Buffer.from(await r.Body!.transformToByteArray());
 }
@@ -89,6 +97,7 @@ export async function deleteObject(bucket: string, key: string) {
 
 export function signedGetUrl(bucket: string, key: string, expiresIn = 600, downloadName?: string) {
   const safe = downloadName?.replace(/[^\w.\- ]+/g, "_").slice(0, 120);
+  if (supabaseStorageMode()) return privateSignedUrl(bucket, key, expiresIn, safe);
   return getSignedUrl(
     s3(),
     new GetObjectCommand({ Bucket: bucket, Key: key, ...(safe ? { ResponseContentDisposition: `attachment; filename="${safe}"` } : {}) }),

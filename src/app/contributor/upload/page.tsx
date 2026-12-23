@@ -4,6 +4,7 @@ import { PrivateTestUpload } from "@/components/contributor/private-test-upload"
 import { UploadCenter } from "@/components/contributor/upload-center";
 import { requireRole } from "@/lib/auth/roles";
 import { createClient } from "@/lib/supabase/server";
+import { supabaseStorageMode } from "@/lib/storage/supabase-private";
 import { uploadProcessingConfigured } from "@/lib/processing/config";
 
 export const metadata = { title: "Upload" };
@@ -12,7 +13,7 @@ export default async function UploadPage() {
   const { user } = await requireRole(["contributor"]);
   const supabase = await createClient();
   const { data: p } = await supabase.from("contributor_profiles").select("terms_accepted_at").eq("user_id", user.id).maybeSingle();
-  const ready = Boolean(p?.terms_accepted_at) && uploadProcessingConfigured();
+  const ready = !supabaseStorageMode() && Boolean(p?.terms_accepted_at) && uploadProcessingConfigured();
   const { data: testIntake } = await supabase.rpc("private_test_intake_enabled");
   const testReady = !ready && Boolean(p?.terms_accepted_at) && testIntake === true;
   return (

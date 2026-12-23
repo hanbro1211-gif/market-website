@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BUCKETS, abortMultipart, completeMultipart, createMultipart, deleteObject, getRange, getObjectBuffer, headObject, presignPart, storageConfigured } from "@/lib/storage/s3";
+import { supabaseStorageMode } from "@/lib/storage/supabase-private";
 import { TEST_ORIGINALS_BUCKET } from "@/lib/uploads/private-test";
 import { PART_SIZE, partCount, specFor } from "@/lib/uploads/config";
 import { verifySignature } from "@/lib/uploads/signatures";
@@ -76,7 +77,7 @@ export async function initUpload(input: { filename: string; size: number }): Pro
   const spec = specFor(p.data.filename);
   if (!spec) return fail("Unsupported file type.");
   if (p.data.size > spec.maxBytes) return fail(`File is too large (limit ${Math.round(spec.maxBytes / 1048576)} MB for .${spec.ext}).`);
-  if (!uploadProcessingConfigured()) return fail("Uploads are temporarily disabled while storage and automatic processing are being configured.");
+  if (supabaseStorageMode() || !uploadProcessingConfigured()) return fail("Uploads are temporarily disabled while storage and automatic processing are being configured.");
 
   const { supabase, user } = await ctx();
   const { data: assetId, error } = await supabase.rpc("create_asset_upload", { p_media: spec.media, p_filename: p.data.filename, p_size: p.data.size });
@@ -199,12 +200,13 @@ export async function retryProcessing(assetId: string, _fd: FormData): Promise<v
   if (!uploadProcessingConfigured()) return;
   const { asset, supabase } = await ownedAsset(assetId);
   if (!asset) return;
-  const {data: upload} = await supabase.from("asset_uploads").select("intake_provider").eq("asset_id",assetId).maybeSingle();
+  const {data: upload} = await supabase.from("asset_uploads").select("intake_provider,scan_status").eq("asset_id",assetId).maybeSingle();
+  if (upload?.scan_status === "infected") return;
   if (upload?.intake_provider === "supabase-test" && BUCKETS.originals !== TEST_ORIGINALS_BUCKET) return;
   const up = await activeUpload(assetId);
   if (asset && up?.status === "uploaded" && ["failed", "pending", "blocked"].includes(asset.processing_status)) {
-    await createAdminClient().from("assets").update({ processing_status: "pending", processing_error: null }).eq("id", assetId);
-    await sendProcessEvent(assetId);
+    const {data,error} = await createAdminClient().from("assets").update({ processing_status: "pending", processing_error: null }).eq("id", assetId).eq("status", "uploading").in("processing_status", ["failed", "pending", "blocked"]).select("id");
+    if (!error && data?.length && !supabaseStorageMode()) await sendProcessEvent(assetId);
   }
   revalidatePath(`/contributor/assets/${assetId}`);
 }

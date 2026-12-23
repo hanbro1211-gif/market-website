@@ -47,7 +47,7 @@ export function PrivateTestUpload() {
   }
   return <div>
     <div className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 mb-4">
-      Private test uploads only. Files remain unpublished and unscanned until the processing worker is available. Up to 50 MB per file (SVG 10 MB), three drafts per contributor, shared limited capacity. Do not upload confidential or valuable originals during testing.
+      Private pilot uploads. A worker must scan each file and create MediaFlicker-watermarked previews before review. If the worker is offline, your upload stays safely queued; there is no need to upload it again. Limits: 50 MB per file (SVG 10 MB), three assets per contributor, shared capacity. Use disposable test files until the pilot is verified.
     </div>
     <label className="block cursor-pointer rounded-md border-2 border-dashed border-line p-10 text-center" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void add(Array.from(e.dataTransfer.files));}}>
       <span className="font-medium">{busy?"Uploading files…":"Drop files here or choose files"}</span>

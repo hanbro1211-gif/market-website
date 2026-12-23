@@ -40,7 +40,11 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
       emailRedirectTo: `${publicEnv().NEXT_PUBLIC_SITE_URL.replace(/\/$/, "")}/auth/callback`,
     },
   });
-  if (error) return { error: "Could not create the account. Try a different email." };
+  if (error) {
+    if (error.code === "over_email_send_rate_limit" || error.status === 429) return { error: "Email verification is temporarily rate limited. Please try again later." };
+    if (error.code === "email_address_not_authorized" || error.code === "unexpected_failure" || (error.status ?? 0) >= 500) return { error: "Account verification is temporarily unavailable. Please contact MediaFlicker support or try again later." };
+    return { error: "Could not create the account. Check your details and try again." };
+  }
   if (data.session) redirect(await landingAfterAuthentication(supabase, { intent: parsed.data.accountType }));
   return { message: parsed.data.accountType === "contributor" ? "Check your email to verify your account. Your contributor dashboard will open after verification." : "Check your email to verify your account." };
 }

@@ -8,7 +8,9 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check:connection": "node scripts/check-connection.mjs"
+    "check:connection": "node scripts/check-connection.mjs",
+    "build:worker": "node scripts/build-private-worker.mjs",
+    "test:db": "node scripts/test-contributor-operations.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.730.0",
@@ -28,10 +30,12 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@types/node": "^22.9.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "autoprefixer": "^10.4.20",
+    "esbuild": "0.21.5",
     "postcss": "8.5.23",
     "tailwindcss": "^3.4.14",
     "typescript": "^5.6.3",

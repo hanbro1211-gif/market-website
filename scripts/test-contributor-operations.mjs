@@ -14,6 +14,8 @@ try {
   await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
   CREATE SCHEMA auth; CREATE TABLE auth.users (id uuid PRIMARY KEY,email text,raw_user_meta_data jsonb);
   CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE SQL STABLE AS 'select nullif(current_setting(''request.jwt.claim.sub'',true),'''')::uuid';
+  CREATE SCHEMA storage; CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text NOT NULL, name text NOT NULL, metadata jsonb);
+  ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
   GRANT USAGE ON SCHEMA auth TO anon,authenticated; GRANT EXECUTE ON FUNCTION auth.uid() TO anon,authenticated;`);
   const paths=readdirSync(root+"/supabase/migrations").sort();
   for (const path of paths){await db.exec(readFileSync(root+"/supabase/migrations/"+path,"utf8"));console.log("Applied",path);}
@@ -77,4 +79,38 @@ try {
   await as(seller);const payout=await query("select request_payout(5000) id");assert.ok(payout[0].id);
   await denied("select submit_compliance('PK','business')",[],/open payout/);
   console.log("PASS private compliance, admin-only verification, payout gate, open payout protection");
+  await rootRole();
+  const pilot="66666666-6666-4666-8666-666666666666", infected="77777777-7777-4777-8777-777777777777";
+  const originalKey=id=>`originals/${seller}/${id}/test.jpg`;
+  for(const id of [pilot,infected]){
+    await query("insert into assets(id,contributor_id,media_type,original_filename,file_size_bytes,processing_status,status) values($1,$2,'image','test.jpg',10,'blocked','uploading')",[id,seller]);
+    await query("insert into asset_metadata(asset_id,title) values($1,'Pilot test')",[id]);
+    await query("insert into asset_uploads(asset_id,storage_key,ext,content_type,declared_size,part_size,part_count,status,intake_provider) values($1,$2,'jpg','image/jpeg',10,10,1,'uploaded','supabase-test')",[id,originalKey(id)]);
+    await query("insert into storage.objects(bucket_id,name,metadata) values('mediaflicker-originals',$1,'{\"size\":10}')",[originalKey(id)]);
+  }
+  await as(other);
+  await denied("select * from claim_private_media_job()",[],/permission denied/);
+  await denied("select finish_private_media_job($1,gen_random_uuid(),repeat('a',64),100,100,null,null)",[pilot],/permission denied/);
+  await rootRole();await db.exec("SET ROLE service_role");
+  const first=(await query("select * from claim_private_media_job()"))[0];
+  assert.ok([pilot,infected].includes(first.asset_id));assert.ok(first.worker_token);
+  const second=(await query("select * from claim_private_media_job()"))[0];
+  assert.notEqual(second.asset_id,first.asset_id);
+  assert.equal((await query("select * from claim_private_media_job()")).length,0);
+  await denied("select finish_private_media_job($1,$2,repeat('a',64),100,100,null,null)",[first.asset_id,first.worker_token],/derivative files missing/);
+  await denied("select finish_private_media_job($1,gen_random_uuid(),repeat('a',64),100,100,null,null)",[first.asset_id],/claim expired/);
+  await rootRole();
+  await query("insert into storage.objects(bucket_id,name) values('mediaflicker-previews',$1),('mediaflicker-previews',$2)",[`previews/${first.asset_id}/brand-v1/thumb.webp`,`previews/${first.asset_id}/brand-v1/preview.webp`]);
+  await db.exec("SET ROLE service_role");
+  await query("select finish_private_media_job($1,$2,repeat('a',64),100,100,null,null)",[first.asset_id,first.worker_token]);
+  await query("select fail_private_media_job($1,$2,'infected','Security scan rejected file')",[second.asset_id,second.worker_token]);
+  assert.equal((await query("select * from claim_private_media_job()")).length,0);
+  await rootRole();
+  assert.deepEqual((await query("select processing_status,status from assets where id=$1",[first.asset_id]))[0],{processing_status:"succeeded",status:"uploading"});
+  assert.deepEqual((await query("select scan_status,status from asset_uploads where asset_id=$1",[second.asset_id]))[0],{scan_status:"infected",status:"failed"});
+  assert.equal((await query("select count(*)::int n from storage.objects where bucket_id='mediaflicker-originals'"))[0].n,2);
+  await db.exec("SET ROLE anon");
+  assert.equal((await query("select id from assets where id=$1",[first.asset_id])).length,0);
+  console.log("PASS service-role-only claims, no duplicate claims, missing-derivative and stale-token rejection, private completion, retained infected original and unpublished results");
+
 } catch(e){console.error("FAIL",e.message,e.code,e.detail,e.hint);process.exitCode=1;}finally{await db.close()}

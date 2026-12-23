@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { ContributorShell } from "@/components/contributor/shell";
 import { MetadataForm } from "@/components/contributor/metadata-form";
+import { ProcessingRefresh } from "@/components/contributor/processing-refresh";
 import { StatusBadge } from "@/components/contributor/status-badge";
 import { SubmitForm } from "@/components/contributor/submit-form";
 import { Button } from "@/components/ui/button";
@@ -86,7 +87,7 @@ export default async function AssetEditorPage({ params, searchParams }: { params
           <div className="overflow-hidden rounded-md bg-gray-100">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {video ? <video src={video} poster={preview ?? undefined} controls preload="metadata" className="w-full" /> : preview ? <img src={preview} alt={meta.title} className="w-full object-contain" /> : <div className="grid aspect-[4/3] place-items-center px-6 text-center text-sm text-navy-500">
-              {asset.processing_status === "failed" ? "Preview could not be generated." : asset.processing_status === "blocked" ? "Processing is paused. Try again once the worker is available." : "Preview is being generated…"}</div>}
+              {asset.processing_status === "failed" ? "Preview could not be generated." : asset.processing_status === "blocked" ? "Stored privately. Waiting for the processing worker to pick up this file." : "Preview is being generated…"}</div>}
           </div>
           <dl className="divide-y divide-line text-sm">
             {([["File", asset.original_filename], ["Size", formatBytes(Number(asset.file_size_bytes))], ["Type", asset.media_type],
@@ -96,8 +97,9 @@ export default async function AssetEditorPage({ params, searchParams }: { params
             <div className="flex justify-between py-2"><dt className="text-navy-500">Processing</dt><dd><StatusBadge value={asset.processing_status} /></dd></div>
             <div className="flex justify-between py-2"><dt className="text-navy-500">Security scan</dt><dd className="capitalize">{(upload?.scan_status ?? "pending").replace("_", " ")}</dd></div>
           </dl>
+          <ProcessingRefresh active={upload?.status === "uploaded" && ["blocked","pending","running"].includes(asset.processing_status)} />
           {cleanup === "failed" && <p role="alert" className="text-sm text-red-700">Could not remove the private draft. Please retry deletion.</p>}
-          {upload?.intake_provider === "supabase-test" && asset.processing_status === "blocked" && <p className="text-sm text-amber-800">Test file stored privately. It cannot be submitted or listed until the media worker scans and watermarks it.</p>}
+          {upload?.intake_provider === "supabase-test" && asset.processing_status === "blocked" && <p className="text-sm text-amber-800">Your original is stored privately. It will be picked up automatically when the worker is online. Check this page for the processing result.</p>}
           {asset.processing_error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{asset.processing_error}</p>}
           {editable && uploadProcessingConfigured() && ["failed", "pending", "blocked"].includes(asset.processing_status) && (
             <form action={retryProcessing.bind(null, id)}><Button variant="outline" size="sm" type="submit">Retry processing</Button></form>
