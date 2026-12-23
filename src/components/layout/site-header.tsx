@@ -5,16 +5,24 @@ import { buttonVariants } from "@/components/ui/button";
 import { signOut } from "@/app/actions";
 import { cn } from "@/lib/utils";
 import { isConfigured } from "@/lib/marketplace/queries";
+import { defaultDashboard } from "@/lib/auth/account-routing";
+import type { AppRole } from "@/lib/auth/roles-shared";
 import { SearchBar } from "@/components/marketplace/search-bar";
 
 export const BRAND = "Mediaflicker"; // mediaflicker.com
 
 export async function SiteHeader() {
   let email: string | null = null;
+  let dashboard = "/buyer";
   if (isConfigured()) {
     try {
       const supabase = await createClient();
-      email = (await supabase.auth.getUser()).data.user?.email ?? null;
+      const user = (await supabase.auth.getUser()).data.user;
+      email = user?.email ?? null;
+      if (user) {
+        const { data } = await supabase.from("user_roles").select("role").eq("user_id", user.id);
+        dashboard = defaultDashboard((data ?? []).map(r => r.role as AppRole));
+      }
     } catch (err) {
       unstable_rethrow(err);
       email = null; // never let an auth lookup take the whole layout down
@@ -28,13 +36,13 @@ export async function SiteHeader() {
         <nav aria-label="Primary" className="ml-auto hidden gap-5 text-sm text-navy-700 lg:flex">
           <Link href="/#categories" className="hover:text-navy-950">Categories</Link>
           <Link href="/pricing" className="hover:text-navy-950">Pricing</Link>
-          <Link href="/signup?contributor=1" className="hover:text-navy-950">Sell your work</Link>
+          <Link href={email ? "/contributor" : "/signup?contributor=1"} className="hover:text-navy-950">Sell your work</Link>
         </nav>
         <div className="ml-auto flex items-center gap-2 lg:ml-0">
           <Link href="/search" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "md:hidden")}>Search</Link>
           {email ? (
             <>
-              <Link href="/buyer" className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}>Dashboard</Link>
+              <Link href={dashboard} className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}>{dashboard === "/contributor" ? "Contributor dashboard" : "Dashboard"}</Link>
               <form action={signOut}><button className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>Sign out</button></form>
             </>
           ) : (
@@ -48,3 +56,4 @@ export async function SiteHeader() {
     </header>
   );
 }
+

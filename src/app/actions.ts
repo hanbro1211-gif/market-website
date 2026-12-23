@@ -4,6 +4,7 @@ import { hasPublicSupabaseConfig, publicEnv } from "@/lib/env";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loginSchema, signupSchema } from "@/lib/auth/schemas";
+import { landingAfterAuthentication } from "@/lib/auth/finish-login";
 
 export type FormState = { error?: string; message?: string } | undefined;
 
@@ -23,8 +24,7 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
     if (error.status === 401 || error.status === 403 || error.status === 0 || (error.status ?? 0) >= 500) return { error: "Account access is temporarily unavailable. Please try again later." };
     return { error: "Invalid email or password." };
   }
-  const next = String(formData.get("next") ?? "/buyer");
-  redirect(next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") && !/[\u0000-\u001f]/.test(next) ? next : "/buyer");
+  redirect(await landingAfterAuthentication(supabase, { next: formData.get("next") }));
 }
 
 export async function signup(_: FormState, formData: FormData): Promise<FormState> {
@@ -32,16 +32,17 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
   const parsed = signupSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check your details." };
   const supabase = await createClient();
-  const { error } = await supabase.auth.signUp({
+  const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
-      data: { display_name: parsed.data.displayName },
+      data: { display_name: parsed.data.displayName, account_intent: parsed.data.accountType },
       emailRedirectTo: `${publicEnv().NEXT_PUBLIC_SITE_URL.replace(/\/$/, "")}/auth/callback`,
     },
   });
   if (error) return { error: "Could not create the account. Try a different email." };
-  return { message: "Check your email to verify your account." };
+  if (data.session) redirect(await landingAfterAuthentication(supabase, { intent: parsed.data.accountType }));
+  return { message: parsed.data.accountType === "contributor" ? "Check your email to verify your account. Your contributor dashboard will open after verification." : "Check your email to verify your account." };
 }
 
 /** Role escalation goes through a SECURITY DEFINER SQL function, never a client-side insert. */
@@ -51,3 +52,4 @@ export async function becomeContributor(): Promise<void> {
   if (error) throw new Error("Could not start contributor onboarding.");
   redirect("/contributor");
 }
+
