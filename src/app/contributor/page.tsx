@@ -23,9 +23,11 @@ export default async function ContributorPage() {
   }
 
   const supabase = await createClient();
-  const [{ data: profile }, { data: counts }] = await Promise.all([
+  const [{ data: profile }, { data: counts }, compliance, payout] = await Promise.all([
     supabase.from("contributor_profiles").select("verification_status, terms_accepted_at, country_code").eq("user_id", user.id).maybeSingle(),
     supabase.rpc("contributor_asset_counts"),
+    supabase.from("contributor_compliance").select("identity_status,tax_status").eq("contributor_id",user.id).maybeSingle(),
+    supabase.from("contributor_payout_profiles").select("status").eq("contributor_id",user.id).maybeSingle(),
   ]);
   const byStatus = new Map(((counts ?? []) as { status: string; n: number }[]).map((c) => [c.status, c.n]));
   const termsDone = Boolean(profile?.terms_accepted_at);
@@ -38,8 +40,9 @@ export default async function ContributorPage() {
         <h2 id="onb" className="font-medium">Onboarding</h2>
         <ul className="mt-3 space-y-2 text-sm">
           <li>{termsDone ? "✓" : "○"} Contributor terms accepted {!termsDone && <Link className="ml-2 text-accent" href="/contributor/settings">Complete profile →</Link>}</li>
-          <li>○ Identity verification: <span className="text-navy-500">not available yet (verification provider not connected). Required before payouts.</span></li>
-          <li>○ Payout details: <span className="text-navy-500">arrive with the payments release.</span></li>
+          <li>Identity: {compliance.error ? "Unavailable" : compliance.data?.identity_status ?? "Not submitted"} <Link className="text-accent" href="/contributor/verification">Manage verification →</Link></li>
+          <li>Tax: {compliance.error ? "Unavailable" : compliance.data?.tax_status ?? "Not submitted"}</li>
+          <li>Payout details: {payout.error ? "Unavailable" : payout.data?.status ?? "Not submitted"} · <Link className="text-accent" href="/contributor/payouts">Payout details and withdrawal history →</Link></li>
         </ul>
       </section>
 
@@ -54,8 +57,9 @@ export default async function ContributorPage() {
           <Link href="/contributor/upload" className={cn(buttonVariants())}>Upload files</Link>
           <Link href="/contributor/assets" className={cn(buttonVariants({ variant: "outline" }))}>Manage assets</Link>
         </div>
-        <p className="mt-6 text-sm text-navy-500">Views, downloads, sales and earnings appear here once licensing and payments are live. No figures are shown until real data exists.</p>
+        <p className="mt-6 text-sm text-navy-500">Track your <Link className="text-accent" href="/contributor/earnings">royalty levels, licence sales and earnings →</Link></p>
       </section>
     </ContributorShell>
   );
 }
+

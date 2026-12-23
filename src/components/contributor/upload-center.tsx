@@ -147,7 +147,7 @@ export function UploadCenter() {
                 )}
                 {it.error && <p role="alert" className="mt-1 text-red-600">{it.error}</p>}
                 {it.phase === "done" && (
-                  <p className="mt-1 text-navy-500">Uploaded. {it.queued ? "Processing has started." : "Processing could not be queued (background jobs not configured); retry from the asset page."}{" "}
+                  <p className="mt-1 text-navy-500">Uploaded. {it.queued ? "Processing has started." : "Processing will be queued automatically by the background recovery job."}{" "}
                     <Link className="text-accent" href={`/contributor/assets/${it.assetId}`}>Edit details →</Link></p>
                 )}
               </div>
@@ -166,3 +166,4 @@ export function UploadCenter() {
     </div>
   );
 }
+

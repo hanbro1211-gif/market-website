@@ -3,13 +3,16 @@ import {
   AbortMultipartUploadCommand, CompleteMultipartUploadCommand, CreateMultipartUploadCommand,
   DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, UploadPartCommand,
 } from "@aws-sdk/client-s3";
+import { createWriteStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
+import { Readable } from "node:stream";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /**
  * Storage adapter for Cloudflare R2 (preferred) or any S3-compatible service.
  *  R2:  R2_ACCOUNT_ID + R2_ACCESS_KEY_ID + R2_SECRET_ACCESS_KEY
  *  S3:  S3_ENDPOINT (optional for AWS) + S3_REGION + the same key variables
- * Buckets: originals (private), staging previews (private; signed URLs). The public CDN bucket arrives with Phase 4 approval.
+ * Buckets: originals (private), staging previews (private; signed URLs). Public previews use authorized, short-lived signed staging URLs.
  */
 export const BUCKETS = {
   get originals() { return process.env.R2_BUCKET_ORIGINALS ?? ""; },
@@ -19,7 +22,7 @@ export const BUCKETS = {
 export function storageConfigured(): boolean {
   const e = process.env;
   const endpoint = e.R2_ACCOUNT_ID || e.S3_ENDPOINT;
-  return Boolean(endpoint && e.R2_ACCESS_KEY_ID && e.R2_SECRET_ACCESS_KEY && e.R2_BUCKET_ORIGINALS && e.R2_BUCKET_STAGING);
+  return Boolean(endpoint && e.R2_ACCESS_KEY_ID && e.R2_SECRET_ACCESS_KEY && e.R2_BUCKET_ORIGINALS && e.R2_BUCKET_STAGING && e.R2_BUCKET_ORIGINALS !== e.R2_BUCKET_STAGING);
 }
 
 let client: S3Client | null = null;
@@ -70,6 +73,12 @@ export async function getObjectBuffer(bucket: string, key: string): Promise<Buff
   return Buffer.from(await r.Body!.transformToByteArray());
 }
 
+export async function downloadObject(bucket: string, key: string, destination: string) {
+  const r = await s3().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  if (!r.Body) throw new Error("Missing storage object");
+  await pipeline(r.Body as Readable, createWriteStream(destination, { flags: "wx", mode: 0o600 }));
+}
+
 export async function putObject(bucket: string, key: string, body: Buffer, contentType: string) {
   await s3().send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType, CacheControl: "private, max-age=3600" }));
 }
@@ -86,3 +95,4 @@ export function signedGetUrl(bucket: string, key: string, expiresIn = 600, downl
     { expiresIn },
   );
 }
+
