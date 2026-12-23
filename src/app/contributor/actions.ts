@@ -11,6 +11,8 @@ import { PART_SIZE, partCount, specFor } from "@/lib/uploads/config";
 import { verifySignature } from "@/lib/uploads/signatures";
 import { parseMetadataForm } from "@/lib/uploads/metadata";
 import { aiConfigured, suggestMetadata, type MetadataSuggestion } from "@/lib/ai/suggest-metadata";
+import { uploadProcessingConfigured } from "@/lib/processing/config";
+import { previewKey, PREVIEW_FILES, type PreviewKind } from "@/lib/processing/keys";
 import { inngest, ASSET_UPLOADED } from "@/inngest/client";
 
 type Fail = { ok: false; error: string };
@@ -73,7 +75,7 @@ export async function initUpload(input: { filename: string; size: number }): Pro
   const spec = specFor(p.data.filename);
   if (!spec) return fail("Unsupported file type.");
   if (p.data.size > spec.maxBytes) return fail(`File is too large (limit ${Math.round(spec.maxBytes / 1048576)} MB for .${spec.ext}).`);
-  if (!storageConfigured()) return fail("File storage is not configured on this server yet.");
+  if (!uploadProcessingConfigured()) return fail("Uploads are temporarily disabled while storage and automatic processing are being configured.");
 
   const { supabase, user } = await ctx();
   const { data: assetId, error } = await supabase.rpc("create_asset_upload", { p_media: spec.media, p_filename: p.data.filename, p_size: p.data.size });
@@ -114,8 +116,10 @@ export async function completeUpload(assetId: string, parts: { PartNumber: numbe
   if (!uuid.safeParse(assetId).success) return fail("Invalid asset.");
   const checked = z.array(z.object({ PartNumber: z.number().int().min(1).max(10000), ETag: z.string().min(1).max(200) })).max(10000).safeParse(parts);
   const up = await activeUpload(assetId);
-  if (!checked.success || !up || up.status !== "initiated" || !up.multipart_upload_id) return fail("This upload is no longer active.");
-  if (checked.data.length !== up.part_count) return fail("Some parts are missing. Please retry the upload.");
+  if (!checked.success || !up) return fail("This upload is no longer active.");
+  if (up.status === "uploaded") return { ok: true, queued: await sendProcessEvent(assetId) };
+  if (up.status !== "initiated" || !up.multipart_upload_id) return fail("This upload is no longer active.");
+  if (checked.data.length !== up.part_count || new Set(checked.data.map(p => p.PartNumber)).size !== up.part_count || checked.data.some(p => p.PartNumber > up.part_count)) return fail("Some parts are missing. Please retry the upload.");
 
   const db = createAdminClient();
   const reject = async (reason: string) => {
@@ -126,8 +130,13 @@ export async function completeUpload(assetId: string, parts: { PartNumber: numbe
   };
 
   try {
-    await completeMultipart(BUCKETS.originals, up.storage_key, up.multipart_upload_id, [...checked.data].sort((a, b) => a.PartNumber - b.PartNumber));
-    const head = await headObject(BUCKETS.originals, up.storage_key);
+    // A previous request may have finalized the multipart upload before losing its
+    // response. Recover using the uniquely named, already-completed object.
+    let head = await headObject(BUCKETS.originals, up.storage_key).catch(() => null);
+    if (!head) {
+      await completeMultipart(BUCKETS.originals, up.storage_key, up.multipart_upload_id, [...checked.data].sort((a, b) => a.PartNumber - b.PartNumber));
+      head = await headObject(BUCKETS.originals, up.storage_key);
+    }
     if (head.size !== Number(up.declared_size)) return reject("Uploaded file size does not match what was declared.");
     const sig = verifySignature(up.ext, await getRange(BUCKETS.originals, up.storage_key));
     if (!sig.ok) return reject(sig.reason);
@@ -135,8 +144,8 @@ export async function completeUpload(assetId: string, parts: { PartNumber: numbe
     return fail("Could not finalise the upload. Please retry.");
   }
 
-  await db.from("asset_uploads").update({ status: "uploaded", multipart_upload_id: null }).eq("asset_id", assetId);
-  await db.from("asset_originals").upsert({ asset_id: assetId, storage_key: up.storage_key }, { onConflict: "asset_id" });
+  const { error: recordError } = await db.from("asset_uploads").update({ status: "uploaded", multipart_upload_id: null }).eq("asset_id", assetId);
+  if (recordError) return fail("Could not record the completed upload. Retry finishing the upload.");
   const queued = await sendProcessEvent(assetId);
   revalidatePath("/contributor/assets");
   return { ok: true, queued };
@@ -158,7 +167,7 @@ export async function deleteDraft(assetId: string, _fd: FormData): Promise<void>
   if (up) {
     if (up.multipart_upload_id) await abortMultipart(BUCKETS.originals, up.storage_key, up.multipart_upload_id).catch(() => {});
     else await deleteObject(BUCKETS.originals, up.storage_key).catch(() => {});
-    await Promise.all([`previews/${assetId}/thumb.webp`, `previews/${assetId}/preview.webp`].map((k) => deleteObject(BUCKETS.staging, k).catch(() => {})));
+    await Promise.all([`previews/${assetId}/thumb.webp`, `previews/${assetId}/preview.webp`, ...(Object.keys(PREVIEW_FILES) as PreviewKind[]).map(kind => previewKey(assetId, kind))].map((k) => deleteObject(BUCKETS.staging, k).catch(() => {})));
   }
   const { supabase } = await ctx();
   await supabase.rpc("delete_draft_asset", { p_asset: assetId });
@@ -249,3 +258,4 @@ export async function removeRelease(assetId: string, kind: "model" | "property",
   await supabase.from(kind === "model" ? "model_releases" : "property_releases").delete().eq("id", releaseId).eq("asset_id", assetId);
   revalidatePath(`/contributor/assets/${assetId}`);
 }
+

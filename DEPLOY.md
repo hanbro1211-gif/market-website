@@ -31,3 +31,44 @@ Launch limitations: No integrated Phase 4 moderation engine or complete Phase 5 
 ## Dependency security check
 
 The updated Next.js, Sharp, Zod and PostCSS versions were type-checked, built and smoke-tested, and `npm audit --omit=dev` returned zero known vulnerabilities at the time of testing. The Inngest SDK uses the pinned Zod override; real upload jobs still need integration testing with dedicated storage and signing keys before activation. This is not a full security audit or an endorsement of live commerce.
+
+
+## Branded preview and video upgrade
+
+The frontend stays on Vercel; run `Dockerfile.worker` as a separate, private-originals-aware
+Linux worker with FFmpeg and ClamAV. Do not set `MEDIA_WORKER_ENABLED=true` on Vercel.
+The worker accepts signed Inngest requests at `/api/inngest`; sync that URL in Inngest.
+Do not sync the Vercel URL. Worker hosting needs HTTPS, adequate CPU/RAM (start with
+4 GB), at least 2 GB temporary disk, outbound access to R2/Supabase/Inngest/ClamAV updates,
+and HTTP execution time sufficient for scanning and encoding. The worker uses one concurrent
+job and accepts MP4/MOV up to 512 MiB. Video previews are muted, 960×540, up to 60 seconds;
+full originals are unchanged. Both image and video poster derivatives bear baked-in MediaFlicker
+branding. The process stores a SHA-256 digest and marks success only after the scan, storage and
+database writes succeed. Pending completed uploads are recovered on a five-minute Inngest schedule.
+
+1. Create **two distinct private** R2/S3 buckets (originals and staging); do not enable
+   public access, an r2.dev URL, or a CDN on either. Configure R2 CORS for the actual site
+   origin, PUT (multipart) and GET/HEAD (signed previews), expose ETag, allow required headers.
+2. Set the server-only existing storage credentials, bucket names, service-role key and Inngest
+   event key in Vercel. Keep MEDIA_PROCESSING_READY=false initially.
+3. Build the worker with the three existing NEXT_PUBLIC_* values as build arguments; set the
+   same values at runtime along with storage credentials, SUPABASE_SERVICE_ROLE_KEY,
+   INNGEST_EVENT_KEY and INNGEST_SIGNING_KEY. Start it, confirm freshclam can update its
+   database, and sync its HTTPS /api/inngest endpoint. No secret belongs in a build arg.
+4. Test in a non-public staging deployment: enable MEDIA_PROCESSING_READY=true there,
+   upload one image and one short MP4, verify successful malware scan, branded thumbnail,
+   preview and video; verify unsigned originals are denied, unauthenticated preview requests
+   for drafts are denied, paid sandbox licence works only in sandbox, and revoked/unpaid
+   licences cannot download. Only then enable MEDIA_PROCESSING_READY=true in production.
+5. Review existing assets: old unbranded preview keys are intentionally not served. If an
+   older uploaded asset exists, have staff reprocess it using the original after reviewing
+   its current processing state; no records are automatically deleted or approval granted.
+   Current moderation workflow still requires review and rights clearance; real commercial
+   payment integration is not yet implemented. Sandbox purchases/credits cannot unlock
+   original downloads in production. Live credit downloads remain disabled pending a real
+   provider and verified credit provenance.
+
+The new preview route signs only database-authorized branded derivatives in the staging bucket;
+it never signs arbitrary keys or originals. Original URLs are short-lived bearer links, not
+DRM; private bucket configuration must be verified. Do not expose the worker admin routes to
+the public beyond the required signed Inngest route (restrict paths at the host/reverse proxy).

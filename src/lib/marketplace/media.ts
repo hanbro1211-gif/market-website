@@ -1,8 +1,9 @@
-/** Public preview URL (watermarked previews/thumbnails only; never original files). */
+import { parsePreviewKey } from "../processing/keys";
+
+/** Only the branded derivative route can mint preview URLs. Never use a public original/CDN key. */
 export function mediaUrl(key: string | null | undefined): string | null {
-  const base = process.env.NEXT_PUBLIC_MEDIA_CDN_URL;
-  if (!key || !base) return null;
-  return `${base.replace(/\/$/, "")}/${key.replace(/^\//, "")}`;
+  const parsed = parsePreviewKey(key);
+  return parsed ? `/api/preview/${parsed.assetId}/${parsed.kind}` : null;
 }
 
 export function formatDuration(seconds: number | null | undefined): string | null {
@@ -14,3 +15,4 @@ export function formatDuration(seconds: number | null | undefined): string | nul
 export function megapixels(w: number | null, h: number | null): string | null {
   return w && h ? ((w * h) / 1_000_000).toFixed(1) : null;
 }
+

@@ -14,8 +14,8 @@ export const FORMATS: FormatSpec[] = [
   { ext: "tif", media: "image", mime: "image/tiff", maxBytes: 100 * MIB },
   { ext: "tiff", media: "image", mime: "image/tiff", maxBytes: 100 * MIB },
   { ext: "svg", media: "vector", mime: "image/svg+xml", maxBytes: 10 * MIB },
-  { ext: "mp4", media: "video", mime: "video/mp4", maxBytes: 2048 * MIB },
-  { ext: "mov", media: "video", mime: "video/quicktime", maxBytes: 2048 * MIB },
+  { ext: "mp4", media: "video", mime: "video/mp4", maxBytes: 512 * MIB },
+  { ext: "mov", media: "video", mime: "video/quicktime", maxBytes: 512 * MIB },
 ];
 
 export const ACCEPT_ATTR = FORMATS.map((f) => `.${f.ext}`).join(",");
@@ -35,3 +35,4 @@ export function formatBytes(n: number) {
   if (n < 1024 * MIB) return `${(n / MIB).toFixed(1)} MB`;
   return `${(n / (1024 * MIB)).toFixed(2)} GB`;
 }
+

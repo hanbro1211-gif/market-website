@@ -66,6 +66,7 @@ export default async function AssetEditorPage({ params }: { params: Promise<{ id
   const slugOf = (cid: number | null) => categories.find((c) => c.id === cid)?.slug ?? "";
   const previewKey = prevs?.find((p) => p.kind === "preview_image")?.storage_key;
   const preview = await stagingPreviewUrl(previewKey);
+  const video = await stagingPreviewUrl(prevs?.find((p) => p.kind === "preview_video")?.storage_key);
   const editable = ["uploading", "rejected"].includes(asset.status);
   const ready = asset.processing_status === "succeeded";
 
@@ -81,8 +82,8 @@ export default async function AssetEditorPage({ params }: { params: Promise<{ id
         <div className="space-y-4">
           <div className="overflow-hidden rounded-md bg-gray-100">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {preview ? <img src={preview} alt={meta.title} className="w-full object-contain" /> : <div className="grid aspect-[4/3] place-items-center px-6 text-center text-sm text-navy-500">
-              {asset.processing_status === "failed" ? "Preview could not be generated." : asset.processing_status === "blocked" ? "Preview unavailable until video processing is connected." : "Preview is being generated…"}</div>}
+            {video ? <video src={video} poster={preview ?? undefined} controls preload="metadata" className="w-full" /> : preview ? <img src={preview} alt={meta.title} className="w-full object-contain" /> : <div className="grid aspect-[4/3] place-items-center px-6 text-center text-sm text-navy-500">
+              {asset.processing_status === "failed" ? "Preview could not be generated." : asset.processing_status === "blocked" ? "Processing is paused. Try again once the worker is available." : "Preview is being generated…"}</div>}
           </div>
           <dl className="divide-y divide-line text-sm">
             {([["File", asset.original_filename], ["Size", formatBytes(Number(asset.file_size_bytes))], ["Type", asset.media_type],
@@ -124,3 +125,4 @@ export default async function AssetEditorPage({ params }: { params: Promise<{ id
     </ContributorShell>
   );
 }
+

@@ -1,7 +1,8 @@
 import "server-only";
 import sharp from "sharp";
-import { checkSvgSafety } from "@/lib/uploads/signatures";
+import { checkSvgSafety } from "../uploads/signatures";
 import { PermanentProcessingError } from "./errors";
+import { watermarkSvg } from "./watermark";
 
 export interface ImageResult {
   width: number;
@@ -11,18 +12,6 @@ export interface ImageResult {
 }
 
 const MAX_DIMENSION = 20000;
-
-/** Font-free geometric watermark (fonts are not reliably available in serverless). Replace with brand artwork later. */
-function watermark(w: number, h: number) {
-  const mark = "M10 70 L30 20 L55 55 L80 20 L100 70";
-  return Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs>` +
-      `<pattern id="p" width="170" height="120" patternUnits="userSpaceOnUse" patternTransform="rotate(-25)">` +
-      `<path d="${mark}" fill="none" stroke="#000" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity="0.14"/>` +
-      `<path d="${mark}" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.42"/>` +
-      `</pattern></defs><rect width="100%" height="100%" fill="url(#p)"/></svg>`,
-  );
-}
 
 /** Builds metadata + stripped (no EXIF/GPS), watermarked WebP previews. Throws PermanentProcessingError for bad files. */
 export async function buildPreviews(input: Buffer, ext: string): Promise<ImageResult> {
@@ -47,19 +36,21 @@ export async function buildPreviews(input: Buffer, ext: string): Promise<ImageRe
 
   const enlarge = isSvg;
   try {
-    const thumb = await sharp(input, opts).rotate()
-      .resize({ width: 640, height: 480, fit: "inside", withoutEnlargement: !enlarge })
-      .flatten({ background: "#ffffff" }).webp({ quality: 72 }).toBuffer();
-
-    const base = await sharp(input, opts).rotate()
-      .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: !enlarge })
-      .flatten({ background: "#ffffff" }).toBuffer({ resolveWithObject: true });
-    const preview = await sharp(base.data)
-      .composite([{ input: watermark(base.info.width, base.info.height), top: 0, left: 0 }])
-      .webp({ quality: 75 }).toBuffer();
+    // Bake the same original brand into BOTH derivative files.
+    const render = async (w: number, h: number, quality: number) => {
+      const base = await sharp(input, opts).rotate()
+        .resize({ width: w, height: h, fit: "inside", withoutEnlargement: !enlarge })
+        .flatten({ background: "#ffffff" }).png().toBuffer({ resolveWithObject: true });
+      return sharp(base.data)
+        .composite([{ input: watermarkSvg(base.info.width, base.info.height), top: 0, left: 0 }])
+        .webp({ quality }).toBuffer();
+    };
+    const thumb = await render(640, 480, 72);
+    const preview = await render(1600, 1600, 75);
 
     return { width, height, thumb, preview };
   } catch {
     throw new PermanentProcessingError("Preview generation failed. The image may be corrupted or unsupported.");
   }
 }
+
