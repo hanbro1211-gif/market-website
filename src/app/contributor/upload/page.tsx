@@ -1,0 +1,23 @@
+import Link from "next/link";
+import { ContributorShell } from "@/components/contributor/shell";
+import { UploadCenter } from "@/components/contributor/upload-center";
+import { requireRole } from "@/lib/auth/roles";
+import { createClient } from "@/lib/supabase/server";
+import { storageConfigured } from "@/lib/storage/s3";
+
+export const metadata = { title: "Upload" };
+
+export default async function UploadPage() {
+  const { user } = await requireRole(["contributor"]);
+  const supabase = await createClient();
+  const { data: p } = await supabase.from("contributor_profiles").select("terms_accepted_at").eq("user_id", user.id).maybeSingle();
+  const ready = Boolean(p?.terms_accepted_at) && storageConfigured();
+  return (
+    <ContributorShell>
+      <h1 className="mb-6 text-2xl font-semibold">Upload center</h1>
+      {!p?.terms_accepted_at && <p role="status" className="mb-6 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Accept the contributor terms in <Link className="underline" href="/contributor/settings">Profile settings</Link> before uploading.</p>}
+      {!storageConfigured() && <p role="status" className="mb-6 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">File storage is not configured on this server (see .env.example). Uploads are disabled.</p>}
+      {ready && <UploadCenter />}
+    </ContributorShell>
+  );
+}
