@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import type { AccountIntent } from "@/lib/auth/account-routing";
 import { login, signup, type FormState } from "@/app/actions";
 
 export function AuthForm({ mode, next, intent = "buyer" }: { mode: "login" | "signup"; next?: string; intent?: AccountIntent }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(mode === "login" ? login : signup, undefined);
+  const [state, action, pending] = useActionState<FormState, FormData>(mode === "login" ? login : signup, undefined);\n  const [email, setEmail] = useState("");
   return (
     <form action={action} className="space-y-4">
       {mode === "signup" && <>
@@ -18,7 +18,7 @@ export function AuthForm({ mode, next, intent = "buyer" }: { mode: "login" | "si
         </fieldset>
         <Field id="displayName" label="Display name" autoComplete="name" required />
       </>}
-      <Field id="email" label="Email" type="email" autoComplete="email" required />
+      <Field id="email" label="Email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
       <Field id="password" label="Password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required />
       {next && <input type="hidden" name="next" value={next} />}
       {state?.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
