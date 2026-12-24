@@ -7,7 +7,8 @@ import type { AccountIntent } from "@/lib/auth/account-routing";
 import { login, signup, type FormState } from "@/app/actions";
 
 export function AuthForm({ mode, next, intent = "buyer" }: { mode: "login" | "signup"; next?: string; intent?: AccountIntent }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(mode === "login" ? login : signup, undefined);\n  const [email, setEmail] = useState("");
+  const [state, action, pending] = useActionState<FormState, FormData>(mode === "login" ? login : signup, undefined);
+  const [email, setEmail] = useState("");
   return (
     <form action={action} className="space-y-4">
       {mode === "signup" && <>
