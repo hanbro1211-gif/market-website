@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
+import { UserRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { buttonVariants } from "@/components/ui/button";
 import { signOut } from "@/app/actions";
@@ -25,7 +26,7 @@ export async function SiteHeader() {
       }
     } catch (err) {
       unstable_rethrow(err);
-      email = null; // never let an auth lookup take the whole layout down
+      email = null;
     }
   }
   return (
@@ -41,10 +42,19 @@ export async function SiteHeader() {
         <div className="ml-auto flex items-center gap-2 lg:ml-0">
           <Link href="/search" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "md:hidden")}>Search</Link>
           {email ? (
-            <>
-              <Link href={dashboard} className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}>{dashboard === "/contributor" ? "Contributor dashboard" : "Dashboard"}</Link>
-              <form action={signOut}><button className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>Sign out</button></form>
-            </>
+            <details className="relative">
+              <summary aria-label="Open account menu" title="Account" className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full border border-line text-navy-800 hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+                <UserRound size={19} aria-hidden="true" />
+              </summary>
+              <div className="absolute right-0 z-50 mt-2 w-72 rounded-md border border-line bg-white p-3 shadow-lg">
+                <p className="text-xs text-navy-500">Signed in as</p>
+                <p className="mt-1 break-all text-sm font-medium text-navy-950">{email}</p>
+                <div className="my-3 border-t border-line" />
+                <Link href={dashboard} className="block rounded px-3 py-2 text-sm hover:bg-gray-50">My dashboard</Link>
+                <Link href="/account/settings" className="block rounded px-3 py-2 text-sm hover:bg-gray-50">Account settings</Link>
+                <form action={signOut} className="mt-2 border-t border-line pt-2"><button className="w-full rounded px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50">Sign out</button></form>
+              </div>
+            </details>
           ) : (
             <>
               <Link href="/login" className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}>Log in</Link>
@@ -56,4 +66,3 @@ export async function SiteHeader() {
     </header>
   );
 }
-
