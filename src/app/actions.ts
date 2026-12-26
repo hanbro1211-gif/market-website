@@ -21,8 +21,18 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
   if (error) {
-    if (error.status === 401 || error.status === 403 || error.status === 0 || (error.status ?? 0) >= 500) return { error: "Account access is temporarily unavailable. Please try again later." };
-    return { error: "Invalid email or password." };
+    const code = "code" in error && typeof error.code === "string" ? error.code : "";
+    const message = error.message.toLowerCase();
+    if (code === "email_not_confirmed" || message.includes("email not confirmed")) {
+      return { error: "This account exists, but its email address is not verified yet. The verification email service is not configured for public delivery. Please contact MediaFlicker support to restore access." };
+    }
+    if (error.status === 429 || code === "over_request_rate_limit") {
+      return { error: "Too many sign-in attempts. Please wait a few minutes and try again." };
+    }
+    if (error.status === 401 || error.status === 403 || error.status === 0 || (error.status ?? 0) >= 500) {
+      return { error: "Account access is temporarily unavailable. Please try again later." };
+    }
+    return { error: "Invalid email or password. Check your details and try again." };
   }
   redirect(await landingAfterAuthentication(supabase, { next: formData.get("next") }));
 }
