@@ -55,6 +55,34 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
   return { message: parsed.data.accountType === "contributor" ? "Check your email to verify your account. Your contributor dashboard will open after verification." : "Check your email to verify your account." };
 }
 
+export async function requestPasswordReset(_: FormState, formData: FormData): Promise<FormState> {
+  if (!hasPublicSupabaseConfig()) return { error: "Password recovery is not available yet." };
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email address." };
+  const supabase = await createClient();
+  const redirectTo = `${publicEnv().NEXT_PUBLIC_SITE_URL.replace(/\/$/, "")}/auth/callback?next=/reset-password/update`;
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+  if (error) {
+    if (error.status === 429) return { error: "Too many requests. Please wait a few minutes before trying again." };
+    return { error: "We could not send the reset email right now. Please try again later." };
+  }
+  return { message: "If an account exists for that email, a password reset link has been sent. Check your inbox and spam folder." };
+}
+
+export async function updatePassword(_: FormState, formData: FormData): Promise<FormState> {
+  if (!hasPublicSupabaseConfig()) return { error: "Password recovery is not available yet." };
+  const password = String(formData.get("password") ?? "");
+  const confirmation = String(formData.get("confirmPassword") ?? "");
+  if (password.length < 10 || password.length > 128) return { error: "Use a password between 10 and 128 characters." };
+  if (password !== confirmation) return { error: "The passwords do not match." };
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) return { error: "This reset link is invalid or has expired. Request a new password reset email." };
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { error: "The password could not be updated. Request a new reset link and try again." };
+  redirect("/login?password=updated");
+}
+
 /** Role escalation goes through a SECURITY DEFINER SQL function, never a client-side insert. */
 export async function becomeContributor(): Promise<void> {
   const supabase = await createClient();
@@ -62,4 +90,3 @@ export async function becomeContributor(): Promise<void> {
   if (error) throw new Error("Could not start contributor onboarding.");
   redirect("/contributor");
 }
-
