@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import type { AccountIntent } from "@/lib/auth/account-routing";
@@ -21,6 +22,7 @@ export function AuthForm({ mode, next, intent = "buyer" }: { mode: "login" | "si
       </>}
       <Field id="email" label="Email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
       <Field id="password" label="Password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required />
+      {mode === "login" && <div className="-mt-2 text-right text-sm"><Link className="text-accent hover:underline" href="/forgot-password">Forgot password?</Link></div>}
       {next && <input type="hidden" name="next" value={next} />}
       {state?.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
       {state?.message && <p role="status" className="text-sm text-green-700">{state.message}</p>}
@@ -30,4 +32,3 @@ export function AuthForm({ mode, next, intent = "buyer" }: { mode: "login" | "si
     </form>
   );
 }
-
