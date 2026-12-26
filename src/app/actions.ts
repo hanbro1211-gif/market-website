@@ -29,10 +29,10 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
     if (error.status === 429 || code === "over_request_rate_limit") {
       return { error: "Too many sign-in attempts. Please wait a few minutes and try again." };
     }
-    if (error.status === 401 || error.status === 403 || error.status === 0 || (error.status ?? 0) >= 500) {
-      return { error: "Account access is temporarily unavailable. Please try again later." };
+    if (code === "invalid_credentials" || message.includes("invalid login credentials") || error.status === 400 || error.status === 401) {
+      return { error: "Email or password is incorrect. Check your details, or use Forgot password to reset it." };
     }
-    return { error: "Invalid email or password. Check your details and try again." };
+    return { error: "Account access is temporarily unavailable. Please try again later." };
   }
   redirect(await landingAfterAuthentication(supabase, { next: formData.get("next") }));
 }
@@ -50,9 +50,13 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
       emailRedirectTo: `${publicEnv().NEXT_PUBLIC_SITE_URL.replace(/\/$/, "")}/auth/callback`,
     },
   });
-  if (error) return { error: "Could not create the account. Try a different email." };
+  if (error) {
+    if (error.status === 429) return { error: "Too many sign-up attempts. Please wait and try again." };
+    if (error.message.toLowerCase().includes("password")) return { error: "Choose a stronger password and try again." };
+    return { error: "We could not create your account. Check the email address and try again. If you already registered, log in or use Forgot password." };
+  }
   if (data.session) redirect(await landingAfterAuthentication(supabase, { intent: parsed.data.accountType }));
-  return { message: parsed.data.accountType === "contributor" ? "Check your email to verify your account. Your contributor dashboard will open after verification." : "Check your email to verify your account." };
+  return { message: parsed.data.accountType === "contributor" ? "Your account was created. Check your email to verify it; your contributor dashboard will open after verification." : "Your account was created. Check your email to verify it." };
 }
 
 export async function requestPasswordReset(_: FormState, formData: FormData): Promise<FormState> {
@@ -81,6 +85,25 @@ export async function updatePassword(_: FormState, formData: FormData): Promise<
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return { error: "The password could not be updated. Request a new reset link and try again." };
   redirect("/login?password=updated");
+}
+
+export async function saveAccountSettings(_: FormState, formData: FormData): Promise<FormState> {
+  if (!hasPublicSupabaseConfig()) return { error: "Account settings are not available yet." };
+  const displayName = String(formData.get("displayName") ?? "").trim();
+  const password = String(formData.get("password") ?? "");
+  const confirmPassword = String(formData.get("confirmPassword") ?? "");
+  if (displayName.length < 2 || displayName.length > 80) return { error: "Display name must be between 2 and 80 characters." };
+  if (password && (password.length < 10 || password.length > 128)) return { error: "A new password must be between 10 and 128 characters." };
+  if (password && password !== confirmPassword) return { error: "The new passwords do not match." };
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return { error: "Please log in again to update your settings." };
+  const { error } = await supabase.auth.updateUser({
+    data: { ...auth.user.user_metadata, display_name: displayName },
+    ...(password ? { password } : {}),
+  });
+  if (error) return { error: "Your settings could not be saved. Please try again." };
+  return { message: "Your account settings have been saved." };
 }
 
 /** Role escalation goes through a SECURITY DEFINER SQL function, never a client-side insert. */
