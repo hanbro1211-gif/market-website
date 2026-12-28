@@ -8,7 +8,7 @@ import { privateBucket, supabaseStorageMode } from "@/lib/storage/supabase-priva
 import { TEST_ORIGINALS_BUCKET, TEST_PREVIEWS_BUCKET, privateTestSizeLimit } from "@/lib/uploads/private-test";
 import { specFor } from "@/lib/uploads/config";
 import { verifySignature } from "@/lib/uploads/signatures";
-import { scanFile, type ScanOutcome } from "@/lib/uploads/malware";
+import { pingScanner, scanFile, type ScanOutcome } from "@/lib/uploads/malware";
 import { buildPreviews } from "@/lib/processing/image";
 import { buildVideoPreviews } from "@/lib/processing/video";
 import { previewKey } from "@/lib/processing/keys";
@@ -86,10 +86,18 @@ async function main() {
     const path = join(dir,"health.txt");
     await writeFile(path,"MediaFlicker benign scanner health check");
     if (await scanFile(path) !== "clean") throw new Error("Malware scanner not ready");
+    // EICAR is the industry-standard harmless antivirus test string, not malware.
+    // Assembled at runtime so the source and bundle are not themselves flagged.
+    const eicar = join(dir,"eicar.txt");
+    await writeFile(eicar,["X5O!P%@AP[4\\PZX54(P^)7CC)7}$","EICAR-STANDARD-ANTIVIRUS-TEST-FILE","!$H+H*"].join(""));
+    if (await scanFile(eicar) !== "infected") throw new Error("Malware scanner failed to detect the antivirus test file");
+    console.log("Scanner self-test passed: clean file accepted, antivirus test file detected.");
   } finally { await rm(dir,{recursive:true,force:true}); }
   console.log("Private media worker ready; checking for uploads every 15 seconds.");
   while (!stopping) {
     try {
+      // Never claim work we cannot scan: a failed job is not picked up again automatically.
+      if (!(await pingScanner())) { console.error("Scanner not responding; not claiming jobs."); await sleep(15000); continue; }
       const {data,error} = await db.rpc("claim_private_media_job");
       if (error) throw new Error("Queue not available");
       const job = (data as Job[] | null)?.[0];
