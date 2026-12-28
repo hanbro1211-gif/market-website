@@ -48,11 +48,12 @@ tail -F /tmp/clamd.log &
 echo "ClamD process started; waiting for its signature database to load."
 trap 'kill "$clamd_pid" 2>/dev/null || true' EXIT INT TERM
 
-# Poll readiness explicitly so a slow first signature load is not mistaken for failure.
+# Test a real benign file scan using the exact client configuration used by the worker.
+printf '%s\n' 'MediaFlicker benign scanner health check' > /tmp/clamd-health.txt
 ready=false
 attempt=0
 while [ "$attempt" -lt 300 ]; do
-  if clamdscan --config-file=/tmp/clamdscan.conf --ping=1 >/tmp/clamd-ping.log 2>&1; then
+  if clamdscan --config-file=/tmp/clamdscan.conf --no-summary --infected /tmp/clamd-health.txt >/tmp/clamd-ping.log 2>&1; then
     ready=true
     break
   fi
