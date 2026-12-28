@@ -31,7 +31,7 @@ describe("private polling storage and readiness",()=>{
     vi.stubEnv("MEDIA_WORKER_ENABLED","false");
     expect(await scanFile("/does/not/exist")).toBe("not_configured");
     vi.stubEnv("MEDIA_WORKER_ENABLED","true");
-    vi.stubEnv("CLAMSCAN_PATH","/nonexistent-missing-clamscan");
+    vi.stubEnv("CLAMDSCAN_PATH","/nonexistent-missing-clamdscan");
     expect(await scanFile("/does/not/exist")).toBe("error");
   });
 });
