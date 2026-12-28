@@ -48,15 +48,25 @@ clamd_pid=$!
 echo "ClamD process started; waiting for its signature database to load."
 trap 'kill "$clamd_pid" 2>/dev/null || true' EXIT INT TERM
 
-# Test a real benign file scan using the exact client configuration used by the worker.
+# First prove the daemon protocol responds, then prove a real streamed file scan works.
+# PING isolates a socket/protocol failure from a file-path or scan-transport failure.
 printf '%s\n' 'MediaFlicker benign scanner health check' > /tmp/clamd-health.txt
 ready=false
 attempt=0
 while [ "$attempt" -lt 30 ]; do
-  echo "ClamD health scan attempt $((attempt + 1))/30."
-  if timeout 15s clamdscan --config-file=/tmp/clamdscan.conf --no-summary --infected /tmp/clamd-health.txt >/tmp/clamd-ping.log 2>&1; then
-    ready=true
-    break
+  echo "ClamD protocol ping attempt $((attempt + 1))/30."
+  if timeout 5s clamdscan --config-file=/tmp/clamdscan.conf --ping=1 >/tmp/clamd-ping.log 2>&1; then
+    echo "ClamD protocol ping succeeded."
+    if timeout 30s clamdscan --config-file=/tmp/clamdscan.conf --stream --no-summary /tmp/clamd-health.txt >/tmp/clamd-health-scan.log 2>&1; then
+      ready=true
+      echo "ClamD streamed health scan succeeded."
+      break
+    fi
+    echo "ClamD answered PING but streamed file scan failed:"
+    cat /tmp/clamd-health-scan.log
+  else
+    echo "ClamD protocol ping failed:"
+    cat /tmp/clamd-ping.log
   fi
   if ! kill -0 "$clamd_pid" 2>/dev/null; then
     break
@@ -65,10 +75,11 @@ while [ "$attempt" -lt 30 ]; do
   sleep 2
 done
 if [ "$ready" != "true" ]; then
-  echo "ClamD did not become ready; private worker will not start." >&2
+  echo "ClamD did not pass its protocol and file-scan checks; private worker will not start." >&2
   cat /tmp/clamd-startup.log >&2 || true
   cat /tmp/clamd.log >&2 || true
   cat /tmp/clamd-ping.log >&2 || true
+  cat /tmp/clamd-health-scan.log >&2 || true
   exit 1
 fi
 echo "ClamD scanner daemon is ready."
