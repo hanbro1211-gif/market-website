@@ -17,7 +17,8 @@ freshclam --config-file=/tmp/freshclam.conf --daemon --foreground --stdout &
 # The clamd daemon and clamdscan client have different configuration parsers.
 # Keep the client config minimal: clamd.conf contains daemon-only directives.
 cat > /tmp/clamdscan.conf <<'EOF'
-LocalSocket /tmp/clamd.sock
+TCPAddr 127.0.0.1
+TCPSocket 3310
 EOF
 
 # Load the signature database once and keep the scanner resident between uploads.
@@ -26,9 +27,8 @@ DatabaseDirectory /var/lib/clamav
 LogFile /tmp/clamd.log
 LogTime yes
 Foreground yes
-LocalSocket /tmp/clamd.sock
-LocalSocketMode 600
-FixStaleSocket yes
+TCPAddr 127.0.0.1
+TCPSocket 3310
 PidFile /tmp/clamd.pid
 MaxThreads 2
 MaxQueue 10
