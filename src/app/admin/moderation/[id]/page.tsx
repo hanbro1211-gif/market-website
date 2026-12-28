@@ -10,7 +10,7 @@ import { Flash } from "@/components/flash";
 import { decideAsset } from "../actions";
 
 export default async function ReviewPage({params,searchParams}: {params:Promise<{id:string}>,searchParams:Promise<{notice?:string;error?:string}>}) {
-  const {user}=await requireRole(["admin","moderator"]);
+  const {user,roles}=await requireRole(["admin","moderator"]);
   const {id}=await params;
   if (!z.string().uuid().safeParse(id).success) notFound();
   const db=await createClient();
@@ -29,7 +29,7 @@ export default async function ReviewPage({params,searchParams}: {params:Promise<
   const a=asset.data,m=meta.data, p=previews.data??[];
   const image=await stagingPreviewUrl(p.find(x=>x.kind==="preview_image")?.storage_key);
   const video=await stagingPreviewUrl(p.find(x=>x.kind==="preview_video")?.storage_key);
-  const editable=a.status==="in_review"&&a.contributor_id!==user.id;
+  const editable=a.status==="in_review"&&(a.contributor_id!==user.id||roles.includes("admin"));
   const {notice,error}=await searchParams;
   return <main className="mx-auto max-w-6xl px-4 py-10">
     <Link href="/admin/moderation" className="text-sm text-accent">← Review queue</Link>

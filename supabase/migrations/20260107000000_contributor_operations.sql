@@ -2,7 +2,7 @@
 -- and compliance review gates. Apply only after the branded preview worker release.
 begin;
 
-create table public.asset_review_events (
+create table if not exists public.asset_review_events (
   id bigint generated always as identity primary key,
   asset_id uuid not null references public.assets(id) on delete restrict,
   decision text not null check (decision in ('submitted','approved','rejected')),
@@ -10,15 +10,16 @@ create table public.asset_review_events (
   feedback text check (char_length(feedback) <= 1500),
   created_at timestamptz not null default now()
 );
-create index asset_review_events_asset_idx on public.asset_review_events(asset_id, created_at desc, id desc);
+create index if not exists asset_review_events_asset_idx on public.asset_review_events(asset_id, created_at desc, id desc);
 alter table public.asset_review_events enable row level security;
 revoke all on public.asset_review_events from public, anon, authenticated;
 grant select on public.asset_review_events to authenticated;
+drop policy if exists own_review_history on public.asset_review_events;
 create policy own_review_history on public.asset_review_events for select to authenticated using (
   exists (select 1 from public.assets a where a.id = asset_id and a.contributor_id = auth.uid())
   or public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'moderator')
 );
-create function public.log_asset_submission() returns trigger
+create or replace function public.log_asset_submission() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if new.status = 'in_review' and old.status is distinct from new.status then
@@ -27,12 +28,14 @@ begin
   return new;
 end $$;
 revoke all on function public.log_asset_submission() from public, anon, authenticated;
+drop trigger if exists asset_submission_history on public.assets;
 create trigger asset_submission_history after update of status on public.assets
 for each row execute function public.log_asset_submission();
 insert into public.asset_review_events(asset_id, decision, created_at)
-select id, 'submitted', coalesce(submitted_at, updated_at) from public.assets where status = 'in_review';
+select id, 'submitted', coalesce(submitted_at, updated_at) from public.assets where status = 'in_review'
+  and not exists(select 1 from public.asset_review_events e where e.asset_id = assets.id);
 
-create function public.review_asset(p_asset uuid, p_decision text, p_reason text, p_feedback text) returns void
+create or replace function public.review_asset(p_asset uuid, p_decision text, p_reason text, p_feedback text) returns void
 language plpgsql security definer set search_path = public as $$
 declare a public.assets;
 begin
@@ -41,7 +44,9 @@ begin
   end if;
   select * into a from public.assets where id = p_asset for update;
   if not found or a.status <> 'in_review' then raise exception 'review: asset is no longer awaiting review'; end if;
-  if a.contributor_id = auth.uid() then raise exception 'review: staff cannot review their own assets'; end if;
+  if a.contributor_id = auth.uid() and not public.has_role(auth.uid(), 'admin') then
+    raise exception 'review: only an admin can review their own assets';
+  end if;
   if p_decision not in ('approved','rejected') or p_decision is null then raise exception 'review: invalid decision'; end if;
   p_feedback := nullif(trim(coalesce(p_feedback,'')), '');
   if char_length(p_feedback) > 1500 then raise exception 'review: feedback is too long'; end if;
