@@ -38,6 +38,8 @@ fi
 clamd --version
 clamd --config-file=/tmp/clamd.conf --foreground >/tmp/clamd-startup.log 2>&1 &
 clamd_pid=$!
+tail -F /tmp/clamd.log &
+echo "ClamD process started; waiting for its signature database to load."
 trap 'kill "$clamd_pid" 2>/dev/null || true' EXIT INT TERM
 
 # Poll readiness explicitly so a slow first signature load is not mistaken for failure.
