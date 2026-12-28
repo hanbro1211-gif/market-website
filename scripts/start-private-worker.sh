@@ -44,7 +44,7 @@ ready=false
 attempt=0
 while [ "$attempt" -lt 60 ]; do
   echo "ClamD Unix-socket PING attempt $((attempt + 1))/60."
-  if timeout 5s node -e 'const net=require("node:net");const s=net.createConnection("/tmp/clamd.sock");let done=false;const finish=(ok)=>{if(done)return;done=true;s.destroy();process.exit(ok?0:1)};s.setTimeout(4000,()=>{console.error("PING timed out");finish(false)});s.on("connect",()=>{console.log("socket connected");s.write(Buffer.from("zPING\\0"))});s.on("data",b=>{console.log("daemon replied:",JSON.stringify(b.toString()));finish(b.toString().includes("PONG"))});s.on("error",e=>{console.error("socket error:",e.code,e.message);finish(false)});'; then
+  if timeout 5s node -e 'const net=require("node:net");const s=net.createConnection("/tmp/clamd.sock");let done=false;const finish=(ok)=>{if(done)return;done=true;s.destroy();process.exit(ok?0:1)};s.setTimeout(4000,()=>{console.error("PING timed out");finish(false)});s.on("connect",()=>{console.log("socket connected");s.write(Buffer.from("zPING\0"))});s.on("data",b=>{console.log("daemon replied:",JSON.stringify(b.toString()));finish(b.toString().includes("PONG"))});s.on("error",e=>{console.error("socket error:",e.code,e.message);finish(false)});'; then
     ready=true
     echo "ClamD protocol PING succeeded."
     break
