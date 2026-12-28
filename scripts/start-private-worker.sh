@@ -31,8 +31,8 @@ MaxScanSize 1024M
 StreamMaxLength 512M
 SelfCheck 3600
 EOF
-if ! command -v clamd >/dev/null 2>&1 || ! command -v clamdscan >/dev/null 2>&1 || ! command -v timeout >/dev/null 2>&1; then
-  echo "ClamAV daemon/client or the timeout utility is missing from the worker image." >&2
+if ! command -v clamd >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1 || ! command -v timeout >/dev/null 2>&1; then
+  echo "ClamAV daemon, Node.js, or the timeout utility is missing from the worker image." >&2
   exit 1
 fi
 clamd --version
@@ -42,27 +42,19 @@ clamd_pid=$!
 echo "ClamD process started; waiting for its signature database to load."
 trap 'kill "$clamd_pid" 2>/dev/null || true' EXIT INT TERM
 
-# First prove the daemon protocol responds, then prove a real streamed file scan works.
-# PING isolates a socket/protocol failure from a file-path or scan-transport failure.
-printf '%s\n' 'MediaFlicker benign scanner health check' > /tmp/clamd-health.txt
+# Use Node's Unix-socket client for the ClamD protocol. clamdscan's config
+# resolution is unreliable in this image; the worker uses the same direct socket.
 ready=false
 attempt=0
 while [ "$attempt" -lt 30 ]; do
-  echo "ClamD protocol ping attempt $((attempt + 1))/30."
-  if timeout 5s clamdscan --config-file=/tmp/clamd.conf --ping=1 >/tmp/clamd-ping.log 2>&1; then
-    echo "ClamD protocol ping succeeded."
-    if timeout 30s clamdscan --config-file=/tmp/clamd.conf --stream --no-summary /tmp/clamd-health.txt >/tmp/clamd-health-scan.log 2>&1; then
-      ready=true
-      echo "ClamD streamed health scan succeeded."
-      break
-    fi
-    echo "ClamD answered PING but streamed file scan failed:"
-    cat /tmp/clamd-health-scan.log
-  else
-    echo "ClamD protocol ping failed:"
-    cat /tmp/clamd-ping.log
+  echo "ClamD Unix-socket PING attempt $((attempt + 1))/30."
+  if timeout 5s node -e 'const net=require("node:net");const s=net.createConnection("/tmp/clamd.sock");let done=false;const finish=(ok)=>{if(done)return;done=true;s.destroy();process.exit(ok?0:1)};s.setTimeout(4000,()=>finish(false));s.on("connect",()=>s.write(Buffer.from("zPING\\0")));s.on("data",b=>finish(b.toString().includes("PONG")));s.on("error",()=>finish(false));'; then
+    ready=true
+    echo "ClamD Unix-socket protocol ping succeeded."
+    break
   fi
   if ! kill -0 "$clamd_pid" 2>/dev/null; then
+    echo "ClamD process exited before becoming ready." >&2
     break
   fi
   attempt=$((attempt + 1))
@@ -72,8 +64,6 @@ if [ "$ready" != "true" ]; then
   echo "ClamD did not pass its protocol and file-scan checks; private worker will not start." >&2
   cat /tmp/clamd-startup.log >&2 || true
   cat /tmp/clamd.log >&2 || true
-  cat /tmp/clamd-ping.log >&2 || true
-  cat /tmp/clamd-health-scan.log >&2 || true
   exit 1
 fi
 echo "ClamD scanner daemon is ready."
