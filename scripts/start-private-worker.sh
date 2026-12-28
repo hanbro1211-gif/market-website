@@ -48,7 +48,7 @@ ready=false
 attempt=0
 while [ "$attempt" -lt 30 ]; do
   echo "ClamD Unix-socket PING attempt $((attempt + 1))/30."
-  if timeout 5s node -e 'const net=require("node:net");const s=net.createConnection("/tmp/clamd.sock");let done=false;const finish=(ok)=>{if(done)return;done=true;s.destroy();process.exit(ok?0:1)};s.setTimeout(4000,()=>finish(false));s.on("connect",()=>s.write(Buffer.from("zPING\0")));s.on("data",b=>finish(b.toString().includes("PONG")));s.on("error",()=>finish(false));'; then
+  if timeout 5s node -e 'const net=require("node:net");const s=net.createConnection("/tmp/clamd.sock");let done=false;const finish=(ok)=>{if(done)return;done=true;s.destroy();process.exit(ok?0:1)};s.setTimeout(4000,()=>{console.error("ClamD socket timeout");finish(false)});s.on("connect",()=>{console.log("ClamD socket connected");s.write(Buffer.from("nPING\\n"))});s.on("data",b=>{console.log("ClamD response:",JSON.stringify(b.toString()));finish(b.toString().includes("PONG"))});s.on("error",e=>{console.error("ClamD socket error:",e.code,e.message);finish(false)});'; then
     ready=true
     echo "ClamD Unix-socket protocol ping succeeded."
     break
