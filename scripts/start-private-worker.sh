@@ -31,13 +31,33 @@ MaxScanSize 1024M
 StreamMaxLength 512M
 SelfCheck 3600
 EOF
-clamd --config-file=/tmp/clamd.conf --foreground &
+if ! command -v clamd >/dev/null 2>&1 || ! command -v clamdscan >/dev/null 2>&1; then
+  echo "ClamAV daemon/client binaries are missing from the worker image." >&2
+  exit 1
+fi
+clamd --version
+clamd --config-file=/tmp/clamd.conf --foreground >/tmp/clamd-startup.log 2>&1 &
 clamd_pid=$!
 trap 'kill "$clamd_pid" 2>/dev/null || true' EXIT INT TERM
 
-# Allow a slow first signature load, but never start the job poller without a live daemon.
-if ! clamdscan --config-file=/tmp/clamd.conf --ping=300:2; then
+# Poll readiness explicitly so a slow first signature load is not mistaken for failure.
+ready=false
+attempt=0
+while [ "$attempt" -lt 300 ]; do
+  if clamdscan --config-file=/tmp/clamd.conf --ping=1 >/tmp/clamd-ping.log 2>&1; then
+    ready=true
+    break
+  fi
+  if ! kill -0 "$clamd_pid" 2>/dev/null; then
+    break
+  fi
+  attempt=$((attempt + 1))
+  sleep 2
+done
+if [ "$ready" != "true" ]; then
   echo "ClamD did not become ready; private worker will not start." >&2
+  cat /tmp/clamd-startup.log >&2 || true
+  cat /tmp/clamd-ping.log >&2 || true
   exit 1
 fi
 echo "ClamD scanner daemon is ready."
