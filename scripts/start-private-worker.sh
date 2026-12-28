@@ -14,6 +14,12 @@ EOF
 freshclam --config-file=/tmp/freshclam.conf --stdout
 freshclam --config-file=/tmp/freshclam.conf --daemon --foreground --stdout &
 
+# The clamd daemon and clamdscan client have different configuration parsers.
+# Keep the client config minimal: clamd.conf contains daemon-only directives.
+cat > /tmp/clamdscan.conf <<'EOF'
+LocalSocket /tmp/clamd.sock
+EOF
+
 # Load the signature database once and keep the scanner resident between uploads.
 cat > /tmp/clamd.conf <<'EOF'
 DatabaseDirectory /var/lib/clamav
@@ -46,7 +52,7 @@ trap 'kill "$clamd_pid" 2>/dev/null || true' EXIT INT TERM
 ready=false
 attempt=0
 while [ "$attempt" -lt 300 ]; do
-  if clamdscan --config-file=/tmp/clamd.conf --ping=1 >/tmp/clamd-ping.log 2>&1; then
+  if clamdscan --config-file=/tmp/clamdscan.conf --ping=1 >/tmp/clamd-ping.log 2>&1; then
     ready=true
     break
   fi
