@@ -37,14 +37,14 @@ MaxScanSize 1024M
 StreamMaxLength 512M
 SelfCheck 3600
 EOF
-if ! command -v clamd >/dev/null 2>&1 || ! command -v clamdscan >/dev/null 2>&1; then
-  echo "ClamAV daemon/client binaries are missing from the worker image." >&2
+if ! command -v clamd >/dev/null 2>&1 || ! command -v clamdscan >/dev/null 2>&1 || ! command -v timeout >/dev/null 2>&1; then
+  echo "ClamAV daemon/client or the timeout utility is missing from the worker image." >&2
   exit 1
 fi
 clamd --version
 clamd --config-file=/tmp/clamd.conf --foreground >/tmp/clamd-startup.log 2>&1 &
 clamd_pid=$!
-tail -F /tmp/clamd.log &
+(while [ ! -f /tmp/clamd.log ]; do sleep 1; done; tail -F /tmp/clamd.log) &
 echo "ClamD process started; waiting for its signature database to load."
 trap 'kill "$clamd_pid" 2>/dev/null || true' EXIT INT TERM
 
@@ -52,8 +52,9 @@ trap 'kill "$clamd_pid" 2>/dev/null || true' EXIT INT TERM
 printf '%s\n' 'MediaFlicker benign scanner health check' > /tmp/clamd-health.txt
 ready=false
 attempt=0
-while [ "$attempt" -lt 300 ]; do
-  if clamdscan --config-file=/tmp/clamdscan.conf --no-summary --infected /tmp/clamd-health.txt >/tmp/clamd-ping.log 2>&1; then
+while [ "$attempt" -lt 30 ]; do
+  echo "ClamD health scan attempt $((attempt + 1))/30."
+  if timeout 15s clamdscan --config-file=/tmp/clamdscan.conf --no-summary --infected /tmp/clamd-health.txt >/tmp/clamd-ping.log 2>&1; then
     ready=true
     break
   fi
