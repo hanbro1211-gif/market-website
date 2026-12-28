@@ -17,7 +17,7 @@ freshclam --config-file=/tmp/freshclam.conf --daemon --foreground --stdout &
 # Load the signature database once and keep the scanner resident between uploads.
 cat > /tmp/clamd.conf <<'EOF'
 DatabaseDirectory /var/lib/clamav
-LogFile /dev/stdout
+LogFile /tmp/clamd.log
 LogTime yes
 Foreground yes
 LocalSocket /tmp/clamd.sock
@@ -57,6 +57,7 @@ done
 if [ "$ready" != "true" ]; then
   echo "ClamD did not become ready; private worker will not start." >&2
   cat /tmp/clamd-startup.log >&2 || true
+  cat /tmp/clamd.log >&2 || true
   cat /tmp/clamd-ping.log >&2 || true
   exit 1
 fi
