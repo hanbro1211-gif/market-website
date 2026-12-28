@@ -63,7 +63,7 @@ export async function saveContributorProfile(_: unknown, fd: FormData): Promise<
   };
   if (fd.get("terms") === "on") update.terms_accepted_at = new Date().toISOString();
   const { error } = await supabase.from("contributor_profiles").update(update).eq("user_id", user.id);
-  if (error) return { error: "Could not save your profile." };
+  if (error) { console.error("[contributor-profile] Save failed", { code: error.code, message: error.message, details: error.details, hint: error.hint }); return { error: "Could not save your profile. The error has been recorded for diagnosis; please try again shortly." }; }
   revalidatePath("/contributor");
   return { message: "Profile saved." };
 }
