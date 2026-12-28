@@ -98,4 +98,4 @@ async function main() {
     await sleep(15000);
   }
 }
-main().catch(() => { console.error("Private worker startup failed. Check credentials, private buckets, scanner and migration."); process.exitCode=1; });
+main().catch((error: unknown) => { console.error("Private worker startup failed:", error instanceof Error ? error.message : String(error)); process.exitCode=1; });
