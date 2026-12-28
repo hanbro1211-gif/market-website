@@ -6,6 +6,7 @@ set -eu
 # Keep signature updates independent from the daemon's local socket configuration.
 cat > /tmp/freshclam.conf <<'EOF'
 DatabaseDirectory /var/lib/clamav
+DatabaseMirror database.clamav.net
 DatabaseOwner node
 Checks 12
 LogTime yes
