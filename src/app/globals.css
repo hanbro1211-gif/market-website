@@ -2,4 +2,39 @@
 @tailwind components;
 @tailwind utilities;
 
-body { @apply bg-white text-navy-950 antialiased; }
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  @apply bg-white text-navy-950 antialiased;
+  overflow-x: hidden;
+}
+
+@media (max-width: 767px) {
+  body {
+    font-size: 15px;
+  }
+
+  main {
+    min-width: 0;
+  }
+
+  main section {
+    scroll-margin-top: 9rem;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    max-width: 100%;
+  }
+
+  a,
+  button,
+  summary {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
