@@ -10,7 +10,7 @@ import { defaultDashboard } from "@/lib/auth/account-routing";
 import type { AppRole } from "@/lib/auth/roles-shared";
 import { SearchBar } from "@/components/marketplace/search-bar";
 
-export const BRAND = "Mediaflicker"; // mediaflicker.com
+export const BRAND = "Mediaflicker";
 
 export async function SiteHeader() {
   let email: string | null = null;
@@ -29,8 +29,9 @@ export async function SiteHeader() {
       email = null;
     }
   }
+
   return (
-    <header className="border-b border-line bg-white">
+    <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/90">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6">
         <Link href="/" className="shrink-0 text-lg font-semibold tracking-tight text-navy-950">{BRAND}</Link>
         <div className="hidden max-w-xl flex-1 md:block"><SearchBar /></div>
@@ -40,7 +41,6 @@ export async function SiteHeader() {
           <Link href={email ? "/contributor" : "/signup?contributor=1"} className="hover:text-navy-950">Sell your work</Link>
         </nav>
         <div className="ml-auto flex items-center gap-2 lg:ml-0">
-          <Link href="/search" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "md:hidden")}>Search</Link>
           {email ? (
             <details className="relative">
               <summary aria-label="Open account menu" title="Account" className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full border border-line text-navy-800 hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
@@ -62,6 +62,18 @@ export async function SiteHeader() {
             </>
           )}
         </div>
+      </div>
+
+      <div className="border-t border-line/70 px-4 pb-3 pt-2 md:hidden">
+        <SearchBar />
+        <nav aria-label="Mobile" className="mt-3 flex items-center gap-2 overflow-x-auto pb-0.5 text-sm">
+          <Link href="/#categories" className="shrink-0 rounded-full bg-gray-100 px-3 py-1.5 font-medium text-navy-800">Explore</Link>
+          <Link href="/search?type=image" className="shrink-0 rounded-full px-3 py-1.5 text-navy-600 hover:bg-gray-100">Images</Link>
+          <Link href="/search?type=video" className="shrink-0 rounded-full px-3 py-1.5 text-navy-600 hover:bg-gray-100">Video</Link>
+          <Link href="/search?type=vector" className="shrink-0 rounded-full px-3 py-1.5 text-navy-600 hover:bg-gray-100">Vectors</Link>
+          <Link href="/pricing" className="shrink-0 rounded-full px-3 py-1.5 text-navy-600 hover:bg-gray-100">Pricing</Link>
+          <Link href={email ? "/contributor" : "/signup?contributor=1"} className="shrink-0 rounded-full px-3 py-1.5 text-navy-600 hover:bg-gray-100">Sell work</Link>
+        </nav>
       </div>
     </header>
   );
