@@ -17,8 +17,7 @@ freshclam --config-file=/tmp/freshclam.conf --daemon --foreground --stdout &
 # The clamd daemon and clamdscan client have different configuration parsers.
 # Keep the client config minimal: clamd.conf contains daemon-only directives.
 cat > /tmp/clamdscan.conf <<'EOF'
-TCPAddr 127.0.0.1
-TCPSocket 3310
+LocalSocket /tmp/clamd.sock
 EOF
 
 # Load the signature database once and keep the scanner resident between uploads.
@@ -27,8 +26,9 @@ DatabaseDirectory /var/lib/clamav
 LogFile /tmp/clamd.log
 LogTime yes
 Foreground yes
-TCPAddr 127.0.0.1
-TCPSocket 3310
+LocalSocket /tmp/clamd.sock
+LocalSocketMode 666
+FixStaleSocket yes
 PidFile /tmp/clamd.pid
 MaxThreads 2
 MaxQueue 10
@@ -57,7 +57,7 @@ while [ "$attempt" -lt 30 ]; do
   echo "ClamD protocol ping attempt $((attempt + 1))/30."
   if timeout 5s clamdscan --config-file=/tmp/clamdscan.conf --ping=1 >/tmp/clamd-ping.log 2>&1; then
     echo "ClamD protocol ping succeeded."
-    if timeout 30s clamdscan --config-file=/tmp/clamdscan.conf --stream --no-summary /tmp/clamd-health.txt >/tmp/clamd-health-scan.log 2>&1; then
+    if timeout 30s clamdscan --config-file=/tmp/clamdscan.conf --no-summary /tmp/clamd-health.txt >/tmp/clamd-health-scan.log 2>&1; then
       ready=true
       echo "ClamD streamed health scan succeeded."
       break
