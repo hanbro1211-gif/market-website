@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/roles";
 import { createClient } from "@/lib/supabase/server";
+import { notifyReviewDecision } from "@/lib/email";
 
 export async function decideAsset(id: string, decision: "approved" | "rejected", fd: FormData) {
   await requireRole(["admin", "moderator"]);
@@ -14,6 +15,7 @@ export async function decideAsset(id: string, decision: "approved" | "rejected",
   const db = await createClient();
   const { error } = await db.rpc("review_asset", { p_asset: asset, p_decision: decision, p_reason: String(fd.get("reason") ?? ""), p_feedback: feedback });
   if (error) redirect(path + "?error=" + encodeURIComponent(error.message.match(/^review: (.+)$/)?.[1] ?? "Review could not be saved."));
+  await notifyReviewDecision(asset);
   revalidatePath("/admin/moderation");
   revalidatePath("/contributor/assets");
   revalidatePath("/contributor/assets/" + asset);

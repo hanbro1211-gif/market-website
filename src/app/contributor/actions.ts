@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyAdminOfSubmission } from "@/lib/email";
 import { BUCKETS, abortMultipart, completeMultipart, createMultipart, deleteObject, getRange, getObjectBuffer, headObject, presignPart, storageConfigured } from "@/lib/storage/s3";
 import { supabaseStorageMode } from "@/lib/storage/supabase-private";
 import { TEST_ORIGINALS_BUCKET } from "@/lib/uploads/private-test";
@@ -261,6 +262,7 @@ export async function submitForReview(assetId: string, _: unknown, fd: FormData)
   if (dec.error) return { error: friendly(dec.error.message) };
   const sub = await supabase.rpc("submit_asset", { p_asset: assetId });
   if (sub.error) return { error: friendly(sub.error.message, "Could not submit this asset.") };
+  await notifyAdminOfSubmission(assetId);
   revalidatePath("/contributor/assets");
   redirect(`/contributor/assets/${assetId}`);
 }

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getPaymentProvider } from "@/lib/payments/provider";
 import type { ProviderEvent } from "@/lib/payments/events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sendPurchaseReceipt } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +65,7 @@ export async function POST(request: NextRequest) {
     }
     try {
       await apply(db, provider.id, e);
+      if (e.type === "payment.succeeded") await sendPurchaseReceipt(e.purchaseId);
     } catch {
       // Allow the provider's retry to reprocess this event.
       await db.from("webhook_events").delete().eq("provider", provider.id).eq("event_id", e.id);
