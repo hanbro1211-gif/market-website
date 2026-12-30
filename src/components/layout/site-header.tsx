@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -9,7 +10,7 @@ import { defaultDashboard } from "@/lib/auth/account-routing";
 import type { AppRole } from "@/lib/auth/roles-shared";
 import { SearchBar } from "@/components/marketplace/search-bar";
 
-export const BRAND = "Mediaflicker"; // mediaflicker.com
+export const BRAND = "MediaFlicker"; // mediaflicker.com
 
 export async function SiteHeader() {
   let email: string | null = null;
@@ -31,7 +32,7 @@ export async function SiteHeader() {
   return (
     <header className="border-b border-line bg-white">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6">
-        <Link href="/" className="shrink-0 text-lg font-semibold tracking-tight text-navy-950">{BRAND}</Link>
+        <Link href="/" aria-label="MediaFlicker home" className="shrink-0"><Image src="/mediaflicker-logo.svg" alt="MediaFlicker — Stock media. Made easy." width={600} height={150} priority className="h-11 w-auto max-w-[190px] sm:max-w-[220px]" /></Link>
         <div className="hidden max-w-xl flex-1 md:block"><SearchBar /></div>
         <nav aria-label="Primary" className="ml-auto hidden gap-5 text-sm text-navy-700 lg:flex">
           <Link href="/#categories" className="hover:text-navy-950">Categories</Link>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 150" role="img" aria-labelledby="title">
+  <title id="title">MediaFlicker — Stock media. Made easy.</title>
+  <g transform="translate(8 15)">
+    <path d="M8 32 52 4q12-7 24 1l58 39q10 7 2 16l-24 19q-8 6-17 0L49 50v57L8 132z" fill="#101827"/>
+    <path d="m88 31 45-27q13-7 25 1l18 12q12 8 1 17l-40 29z" fill="#12a6a6"/>
+    <path d="m142 67 36-24v88l-36-21q-9-5-9-15V82q0-10 9-15z" fill="#079b9d"/>
+    <path d="m54 82 30 20-30 21q-9 6-9-5V91q0-15 9-9z" fill="#0aa3a4"/>
+  </g>
+  <path d="M205 18v114" stroke="#111827" stroke-width="2"/>
+  <text x="230" y="91" font-family="Arial,Helvetica,sans-serif" font-size="67" font-weight="700" letter-spacing="-3" fill="#101827">Media</text>
+  <text x="408" y="91" font-family="Arial,Helvetica,sans-serif" font-size="67" font-weight="700" letter-spacing="-3" fill="#12a6a6">flicker</text>
+  <text x="576" y="38" font-family="Arial,Helvetica,sans-serif" font-size="17" font-weight="700" fill="#101827">®</text>
+  <text x="231" y="120" font-family="Arial,Helvetica,sans-serif" font-size="15" letter-spacing="9" fill="#666a70">STOCK MEDIA. MADE EASY.</text>
+</svg>
