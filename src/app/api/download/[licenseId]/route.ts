@@ -48,10 +48,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ lice
   if (count >= DAILY_LIMIT) return new NextResponse("Daily download limit reached. Try again tomorrow.", { status: 429 });
   const [{ data: orig }, { data: asset }, { data: upload }] = await Promise.all([
     db.from("asset_originals").select("storage_key,sha256").eq("asset_id", lic.asset_id).maybeSingle(),
-    db.from("assets").select("original_filename,contributor_id,processing_status").eq("id", lic.asset_id).maybeSingle(),
+    db.from("assets").select("original_filename,contributor_id,processing_status,status").eq("id", lic.asset_id).maybeSingle(),
     db.from("asset_uploads").select("storage_key,status,scan_status").eq("asset_id", lic.asset_id).maybeSingle(),
   ]);
-  if (!orig || !asset || asset.processing_status !== "succeeded" || !/^[0-9a-f]{64}$/.test(orig.sha256 ?? "") ||
+  if (!orig || !asset || asset.processing_status !== "succeeded" || asset.status === "suspended" || !/^[0-9a-f]{64}$/.test(orig.sha256 ?? "") ||
       upload?.status !== "uploaded" || upload.scan_status !== "clean" || upload.storage_key !== orig.storage_key ||
       !orig.storage_key.startsWith(`originals/${asset.contributor_id}/${lic.asset_id}/`)) return missing();
   const { error: logError } = await db.from("download_events").insert({ license_id: licenseId, user_id: user.id });

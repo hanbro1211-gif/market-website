@@ -94,6 +94,13 @@ async function main() {
     console.log("Scanner self-test passed: clean file accepted, antivirus test file detected.");
   } finally { await rm(dir,{recursive:true,force:true}); }
   console.log("Private media worker ready; checking for uploads every 15 seconds.");
+  // Lets staff see on the health page whether a scanning worker is running.
+  const beat = async () => {
+    try { if (await pingScanner()) await db.from("worker_heartbeats").upsert({ name: "private-media", last_seen: new Date().toISOString() }); }
+    catch { /* a missed heartbeat only affects the health page */ }
+  };
+  await beat();
+  const heartbeat = setInterval(() => void beat(), 60_000);
   while (!stopping) {
     try {
       // Never claim work we cannot scan: a failed job is not picked up again automatically.
@@ -105,5 +112,6 @@ async function main() {
     } catch { console.error("Queue unavailable; retrying shortly."); }
     await sleep(15000);
   }
+  clearInterval(heartbeat);
 }
 main().catch((error: unknown) => { console.error("Private worker startup failed:", error instanceof Error ? error.message : String(error)); process.exitCode=1; });

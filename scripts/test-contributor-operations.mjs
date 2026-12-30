@@ -135,4 +135,24 @@ try {
   assert.equal((await query("select count(*)::int n from user_roles where user_id=$1 and role='moderator'",[other]))[0].n,1);
   console.log("PASS support inbox privacy and rate limit, admin-only user management");
 
+  // Staff operations.
+  await as(other);await denied("select admin_overview()",[],/not permitted/);await denied("select admin_list_audit(0)",[],/not permitted/);
+  await denied("select admin_list_orders(0)",[],/not permitted/);await denied("select admin_save_category(null,'x-y','Name',1)",[],/not permitted/);
+  await denied("select admin_set_publication($1,'suspend','copyright claim')",[asset],/not permitted/);
+  await denied("select * from worker_heartbeats where false; insert into worker_heartbeats(name) values('x')",[]);
+  await rootRole();await db.exec("SET ROLE service_role");await query("insert into worker_heartbeats(name) values('private-media') on conflict(name) do update set last_seen=now()");
+  await as(admin);
+  assert.ok((await query("select admin_overview() o"))[0].o.worker_last_seen);
+  await query("select admin_save_category(null,'test-category','Test category',99)");
+  await denied("select admin_save_category(null,'test-category','Again',99)",[],/already used/);
+  await denied("select admin_set_publication($1,'suspend','')",[asset],/reason/);
+  await query("select admin_set_publication($1,'suspend','copyright claim')",[asset]);
+  await db.exec("RESET ROLE; SET ROLE anon");assert.equal((await query("select id from assets where id=$1",[asset])).length,0);
+  await as(admin);await query("select admin_set_publication($1,'restore','claim withdrawn')",[asset]);
+  await denied("select admin_retry_processing($1)",[asset],/only failed/);
+  await denied("select admin_retry_processing($1)",[infected],/only failed/);
+  assert.ok((await query("select * from admin_list_orders(0)")).length>0);
+  assert.ok((await query("select * from admin_list_audit(0)")).some(r=>r.action==='asset.suspend'));
+  console.log("PASS staff-only takedown, restore, categories, orders, audit log, retry guard, worker heartbeat");
+
 } catch(e){console.error("FAIL",e.message,e.code,e.detail,e.hint);process.exitCode=1;}finally{await db.close()}

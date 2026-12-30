@@ -7,7 +7,8 @@ import { stagingPreviewUrl } from "@/lib/storage/preview-url";
 import { StatusBadge } from "@/components/contributor/status-badge";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/flash";
-import { decideAsset } from "../actions";
+import { workerStatus } from "@/lib/admin/worker-status";
+import { decideAsset, retryAsset } from "../actions";
 
 export default async function ReviewPage({params,searchParams}: {params:Promise<{id:string}>,searchParams:Promise<{notice?:string;error?:string}>}) {
   const {user,roles}=await requireRole(["admin","moderator"]);
@@ -15,7 +16,7 @@ export default async function ReviewPage({params,searchParams}: {params:Promise<
   if (!z.string().uuid().safeParse(id).success) notFound();
   const db=await createClient();
   const [asset,meta,previews,upload,ownership,models,properties,history]=await Promise.all([
-    db.from("assets").select("id,contributor_id,media_type,original_filename,width,height,status,processing_status,submitted_at").eq("id",id).maybeSingle(),
+    db.from("assets").select("id,contributor_id,media_type,original_filename,width,height,status,processing_status,submitted_at,processing_error").eq("id",id).maybeSingle(),
     db.from("asset_metadata").select("title,description,keywords,category_id,ai_generated,contains_people,contains_property").eq("asset_id",id).maybeSingle(),
     db.from("asset_previews").select("kind,storage_key").eq("asset_id",id),
     db.from("asset_uploads").select("status,scan_status").eq("asset_id",id).maybeSingle(),
@@ -31,10 +32,18 @@ export default async function ReviewPage({params,searchParams}: {params:Promise<
   const video=await stagingPreviewUrl(p.find(x=>x.kind==="preview_video")?.storage_key);
   const editable=a.status==="in_review"&&(a.contributor_id!==user.id||roles.includes("admin"));
   const {notice,error}=await searchParams;
+  const beat=await db.from("worker_heartbeats").select("last_seen").eq("name","private-media").maybeSingle();
+  const workerNote=workerStatus(beat.data?.last_seen);
   return <main className="mx-auto max-w-6xl px-4 py-10">
     <Link href="/admin/moderation" className="text-sm text-accent">← Review queue</Link>
     <div className="my-4 flex items-center gap-3"><h1 className="text-2xl font-semibold">{m.title}</h1><StatusBadge value={a.status}/></div>
     <Flash error={error} notice={notice}/>
+    {a.status==="uploading"&&a.processing_status!=="succeeded"&&<div role="status" className="mb-6 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+      <p className="font-medium">{a.processing_status==="failed"?"Processing failed":"Waiting for scanning and preview generation"}</p>
+      <p>{a.processing_error??"Approval unlocks after a clean virus scan and generated previews, and after the contributor submits the asset."} {workerNote}</p>
+      {a.processing_status==="failed"&&upload.data?.scan_status!=="infected"&&<form action={retryAsset.bind(null,id)} className="mt-3"><Button size="sm" type="submit">Retry processing</Button></form>}
+    </div>}
+    {a.status==="uploading"&&a.processing_status==="succeeded"&&<p role="status" className="mb-6 rounded-md border border-line p-4 text-sm">Processing is complete. The contributor now adds details and submits it for review from <Link className="text-accent" href={`/contributor/assets/${id}`}>the asset page</Link>.</p>}
     <div className="grid gap-8 lg:grid-cols-2">
       <section className="space-y-4">
         {video?<video src={video} poster={image??undefined} controls className="w-full rounded-md"/>:image?<img src={image} className="w-full rounded-md" alt={m.title}/>:<p className="rounded-md border border-line p-8">Preview unavailable. Do not approve.</p>}

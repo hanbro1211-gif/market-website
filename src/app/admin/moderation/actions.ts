@@ -6,6 +6,17 @@ import { requireRole } from "@/lib/auth/roles";
 import { createClient } from "@/lib/supabase/server";
 import { notifyReviewDecision } from "@/lib/email";
 
+export async function retryAsset(id: string, _fd: FormData) {
+  await requireRole(["admin", "moderator"]);
+  const asset = z.string().uuid().parse(id);
+  const db = await createClient();
+  const { error } = await db.rpc("admin_retry_processing", { p_asset: asset });
+  const path = `/admin/moderation/${asset}`;
+  if (error) redirect(path + "?error=" + encodeURIComponent(error.message.match(/^admin: (.+)$/)?.[1] ?? "Could not retry."));
+  revalidatePath(path);
+  redirect(path + "?notice=" + encodeURIComponent("Queued for processing."));
+}
+
 export async function decideAsset(id: string, decision: "approved" | "rejected", fd: FormData) {
   await requireRole(["admin", "moderator"]);
   const asset = z.string().uuid().parse(id);
