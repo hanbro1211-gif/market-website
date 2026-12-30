@@ -31,7 +31,12 @@ export async function SiteHeader() {
   return (
     <header className="border-b border-line bg-white">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6">
-        <Link href="/" className="shrink-0 text-lg font-semibold tracking-tight text-navy-950">{BRAND}</Link>
+        <Link href="/" className="shrink-0">
+          <picture>
+            <source media="(min-width: 640px)" srcSet="/logo.png" />
+            <img src="/logo-mark.png" alt={`${BRAND} home`} className="h-8 w-auto" />
+          </picture>
+        </Link>
         <div className="hidden max-w-xl flex-1 md:block"><SearchBar /></div>
         <nav aria-label="Primary" className="ml-auto hidden gap-5 text-sm text-navy-700 lg:flex">
           <Link href="/#categories" className="hover:text-navy-950">Categories</Link>
