@@ -19,12 +19,7 @@ try {
   GRANT USAGE ON SCHEMA auth TO anon,authenticated; GRANT EXECUTE ON FUNCTION auth.uid() TO anon,authenticated;`);
   const paths=readdirSync(root+"/supabase/migrations").sort();
   for (const path of paths){await db.exec(readFileSync(root+"/supabase/migrations/"+path,"utf8"));console.log("Applied",path);}
-  // Emulate the explicit production permission repair for the relevant test tables.
-  await db.exec(`GRANT USAGE ON SCHEMA public TO anon, authenticated;
-  ALTER POLICY assets_select ON public.assets TO authenticated;
-  CREATE POLICY assets_anon_catalogue ON public.assets FOR SELECT TO anon USING (status='approved' and licensing_status='cleared');
-  GRANT SELECT(id,contributor_id,media_type,width,height,duration_seconds,frame_rate,status,licensing_status,published_at) ON public.assets TO anon;
-  GRANT SELECT ON public.assets, public.asset_metadata, public.asset_previews, public.profiles, public.contributor_profiles, public.user_roles, public.purchase_items, public.contributor_payouts TO authenticated;`);
+  // No extra grants or policies here: the migrations alone must provide what the app needs.
   await db.exec(`insert into auth.users values ('${seller}','seller@example.invalid','{"display_name":"Seller"}'),('${other}','other@example.invalid','{"display_name":"Buyer"}'),('${admin}','staff@example.invalid','{"display_name":"Admin"}');
     insert into contributor_profiles(user_id,terms_accepted_at) values ('${seller}',now()),('${other}',now());
     insert into user_roles(user_id,role) values ('${seller}','contributor'),('${other}','contributor'),('${admin}','admin');
