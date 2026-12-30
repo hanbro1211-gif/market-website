@@ -1,0 +1,58 @@
+name: End-to-end media pipeline
+# Disposable local Supabase, the real worker image with real ClamAV, and the built website.
+on:
+  workflow_dispatch:
+  push:
+    paths: ["src/**", "supabase/**", "scripts/**", "Dockerfile.private-worker", "package-lock.json", ".github/workflows/e2e.yml"]
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: npm ci --no-audit --no-fund
+      - name: Start a disposable Supabase with this repository's migrations
+        run: |
+          supabase init --force
+          supabase start -x studio,imgproxy,realtime,edge-runtime,logflare,vector,mailpit,postgres-meta,supavisor
+          supabase status -o env > /tmp/sb.env
+          set -a; . /tmp/sb.env; set +a
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            echo "NEXT_PUBLIC_SITE_URL=http://localhost:3000"
+            echo "MEDIA_STORAGE_PROVIDER=supabase"
+          } >> "$GITHUB_ENV"
+      - name: Build the worker image
+        run: docker build -f Dockerfile.private-worker -t mf-worker .
+      - name: Create clearly labelled test media
+        run: |
+          mkdir -p /tmp/media && chmod 777 /tmp/media
+          docker run --rm -v /tmp/media:/out --entrypoint ffmpeg mf-worker -loglevel error -f lavfi -i testsrc=size=1600x1200:duration=1 -frames:v 1 /out/e2e-test-image.jpg
+          docker run --rm -v /tmp/media:/out --entrypoint ffmpeg mf-worker -loglevel error -f lavfi -i testsrc=size=1280x720:rate=25:duration=4 -pix_fmt yuv420p /out/e2e-test-video.mp4
+      - name: Build and start the website
+        run: |
+          npm run build
+          nohup npm run start > /tmp/web.log 2>&1 &
+      - name: Start the worker
+        run: |
+          docker run -d --name worker --network host -m 4g \
+            -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY mf-worker
+      - name: Run the upload-to-publication test
+        run: node scripts/e2e-pipeline.mjs /tmp/media
+      - name: Logs
+        if: always()
+        run: |
+          docker logs worker 2>&1 | grep -vE "Limits:|support enabled" | tail -40
+          docker stats --no-stream worker || true
+          tail -30 /tmp/web.log || true
