@@ -11,7 +11,7 @@ const rootRole=async()=>db.exec("RESET ROLE");
 const query=async(s,args=[]) => (await db.query(s,args)).rows;
 const denied=async(s,args=[],pattern)=>{try{await db.query(s,args);assert.fail("Expected denial")}catch(e){if(e.code==="ERR_ASSERTION")throw e;if(pattern)assert.match(e.message,pattern)}};
 try {
-  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
   CREATE SCHEMA auth; CREATE TABLE auth.users (id uuid PRIMARY KEY,email text,raw_user_meta_data jsonb);
   CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE SQL STABLE AS 'select nullif(current_setting(''request.jwt.claim.sub'',true),'''')::uuid';
   CREATE SCHEMA storage; CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text NOT NULL, name text NOT NULL, metadata jsonb);
@@ -139,7 +139,7 @@ try {
   await as(other);await denied("select admin_overview()",[],/not permitted/);await denied("select admin_list_audit(0)",[],/not permitted/);
   await denied("select admin_list_orders(0)",[],/not permitted/);await denied("select admin_save_category(null,'x-y','Name',1)",[],/not permitted/);
   await denied("select admin_set_publication($1,'suspend','copyright claim')",[asset],/not permitted/);
-  await denied("select * from worker_heartbeats where false; insert into worker_heartbeats(name) values('x')",[]);
+  await denied("insert into worker_heartbeats(name) values('x')",[],/permission denied/);
   await rootRole();await db.exec("SET ROLE service_role");await query("insert into worker_heartbeats(name) values('private-media') on conflict(name) do update set last_seen=now()");
   await as(admin);
   assert.ok((await query("select admin_overview() o"))[0].o.worker_last_seen);
