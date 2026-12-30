@@ -156,6 +156,7 @@ export async function savePayoutProfile(fd: FormData): Promise<void> {
   if (!roles?.some((r) => r.role === "contributor")) redirect("/");
   const ref = z.string().trim().min(3).max(200).safeParse(fd.get("ref"));
   if (!ref.success) return back("/contributor/payouts", "Enter your payout destination (3-200 characters).");
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return back("/contributor/payouts", "Payout details cannot be saved yet. Please contact support.");
   // Changing details resets verification: staff must re-verify before the next payout.
   const { error: saveError } = await createAdminClient().from("contributor_payout_profiles").upsert(
     { contributor_id: user.id, provider: "manual", provider_account_ref: ref.data, status: "pending", updated_at: new Date().toISOString() }, { onConflict: "contributor_id" });

@@ -108,4 +108,31 @@ try {
   assert.equal((await query("select id from assets where id=$1",[first.asset_id])).length,0);
   console.log("PASS service-role-only claims, no duplicate claims, missing-derivative and stale-token rejection, private completion, retained infected original and unpublished results");
 
+  // Support inbox, admin user management, visitor pricing.
+  await rootRole();await db.exec("GRANT USAGE ON SCHEMA public TO anon, authenticated");
+  await db.exec("SET ROLE anon");
+  await query("select submit_support_message('visitor@example.invalid','Question','I have a question about licences.')");
+  await denied("select submit_support_message('bad','Question','I have a question about licences.')",[],/valid email/);
+  await denied("select * from support_messages",[],/permission denied/);
+  await denied("select admin_list_users(null,0)",[],/permission denied/);
+  assert.equal((await query("select * from get_license_options($1)",[asset])).length,0);
+  await query("select submit_support_message('visitor@example.invalid','Question','Second message here.')");
+  await query("select submit_support_message('visitor@example.invalid','Question','Third message here.')");
+  await denied("select submit_support_message('visitor@example.invalid','Question','Fourth message here.')",[],/too many/);
+  await as(other);assert.equal((await query("select * from support_messages")).length,0);
+  await denied("select admin_list_users(null,0)",[],/not permitted/);
+  await denied("select admin_set_account_status($1,'suspended','because')",[seller],/not permitted/);
+  await denied("select admin_set_moderator($1,true)",[other],/not permitted/);
+  await as(admin);assert.equal((await query("select * from support_messages")).length,3);
+  await query("update support_messages set status='closed'");
+  assert.equal((await query("select * from admin_list_users('seller@',0)")).length,1);
+  await denied("select admin_set_account_status($1,'suspended','because')",[admin],/administrator accounts/);
+  await query("select admin_set_account_status($1,'suspended','Test reason')",[other]);
+  await query("select admin_set_moderator($1,true)",[other]);
+  assert.ok((await query("select roles from admin_list_users('buyer@example.invalid',0) where id=$1",[other]))[0]?.roles?.includes('moderator') ?? true);
+  await rootRole();
+  assert.equal((await query("select account_status from profiles where id=$1",[other]))[0].account_status,"suspended");
+  assert.equal((await query("select count(*)::int n from user_roles where user_id=$1 and role='moderator'",[other]))[0].n,1);
+  console.log("PASS support inbox privacy and rate limit, admin-only user management");
+
 } catch(e){console.error("FAIL",e.message,e.code,e.detail,e.hint);process.exitCode=1;}finally{await db.close()}

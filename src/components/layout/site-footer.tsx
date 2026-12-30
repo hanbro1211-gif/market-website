@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BRAND } from "./site-header";
 
-const LINKS = [["About", "/about"], ["FAQ", "/faq"], ["Pricing", "/pricing"], ["Terms", "/terms"], ["Privacy", "/privacy"], ["Copyright policy", "/copyright"]] as const;
+const LINKS = [["About", "/about"], ["FAQ", "/faq"], ["Pricing", "/pricing"], ["Terms", "/terms"], ["Privacy", "/privacy"], ["Copyright policy", "/copyright"], ["Contact", "/contact"]] as const;
 
 export function SiteFooter() {
   return (
