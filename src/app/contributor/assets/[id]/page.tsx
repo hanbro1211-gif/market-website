@@ -99,7 +99,7 @@ export default async function AssetEditorPage({ params, searchParams }: { params
           </dl>
           <ProcessingRefresh active={upload?.status === "uploaded" && ["blocked","pending","running"].includes(asset.processing_status)} />
           {cleanup === "failed" && <p role="alert" className="text-sm text-red-700">Could not remove the private draft. Please retry deletion.</p>}
-          {upload?.intake_provider === "supabase-test" && asset.processing_status === "blocked" && <p className="text-sm text-amber-800">Your original is stored privately. It will be picked up automatically when the worker is online. Check this page for the processing result.</p>}
+          {upload?.intake_provider === "supabase-test" && asset.processing_status === "blocked" && <p className="text-sm text-amber-800">Your file is safely stored and waiting to be virus-scanned. You do not need to upload it again. The preview and the submit button appear here once the scan finishes.</p>}
           {asset.processing_error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{asset.processing_error}</p>}
           {editable && uploadProcessingConfigured() && ["failed", "pending", "blocked"].includes(asset.processing_status) && (
             <form action={retryProcessing.bind(null, id)}><Button variant="outline" size="sm" type="submit">Retry processing</Button></form>

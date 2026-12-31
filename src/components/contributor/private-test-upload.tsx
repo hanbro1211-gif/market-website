@@ -47,7 +47,8 @@ export function PrivateTestUpload() {
   }
   return <div>
     <div className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 mb-4">
-      Private pilot uploads. A worker must scan each file and create MediaFlicker-watermarked previews before review. If the worker is offline, your upload stays safely queued; there is no need to upload it again. Limits: 50 MB per file (SVG 10 MB), three assets per contributor (administrators: no count limit), 600 MB shared capacity. Use disposable test files until the pilot is verified.
+      Your files are stored privately, then virus-scanned and given watermarked previews before you can submit them. This can take a while if the scanner is offline; do not upload the same file again. Limits: 50 MB per file (SVG 10 MB), three files per contributor (administrators: no count limit), 600 MB shared storage.
+      <p className="mt-2 font-medium">Upload only your own work. Files downloaded or licensed from Shutterstock, Adobe Stock, Getty or any other stock site are not allowed, even if you paid for them.</p>
     </div>
     <label className="block cursor-pointer rounded-md border-2 border-dashed border-line p-10 text-center" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void add(Array.from(e.dataTransfer.files));}}>
       <span className="font-medium">{busy?"Uploading files…":"Drop files here or choose files"}</span>
