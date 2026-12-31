@@ -16,7 +16,7 @@ export default async function ReviewPage({params,searchParams}: {params:Promise<
   if (!z.string().uuid().safeParse(id).success) notFound();
   const db=await createClient();
   const [asset,meta,previews,upload,ownership,models,properties,history]=await Promise.all([
-    db.from("assets").select("id,contributor_id,media_type,original_filename,width,height,status,processing_status,submitted_at,processing_error").eq("id",id).maybeSingle(),
+    db.from("assets").select("id,contributor_id,media_type,original_filename,width,height,status,processing_status,created_at,processing_error").eq("id",id).maybeSingle(),
     db.from("asset_metadata").select("title,description,keywords,category_id,ai_generated,contains_people,contains_property").eq("asset_id",id).maybeSingle(),
     db.from("asset_previews").select("kind,storage_key").eq("asset_id",id),
     db.from("asset_uploads").select("status,scan_status").eq("asset_id",id).maybeSingle(),
@@ -46,10 +46,12 @@ export default async function ReviewPage({params,searchParams}: {params:Promise<
     {a.status==="uploading"&&a.processing_status==="succeeded"&&<p role="status" className="mb-6 rounded-md border border-line p-4 text-sm">Processing is complete. The contributor now adds details and submits it for review from <Link className="text-accent" href={`/contributor/assets/${id}`}>the asset page</Link>.</p>}
     <div className="grid gap-8 lg:grid-cols-2">
       <section className="space-y-4">
-        {video?<video src={video} poster={image??undefined} controls className="w-full rounded-md"/>:image?<img src={image} className="w-full rounded-md" alt={m.title}/>:<p className="rounded-md border border-line p-8">Preview unavailable. Do not approve.</p>}
+        {image&&<div className="space-y-2"><h2 className="font-medium">Image preview</h2><a href={image} target="_blank" rel="noreferrer" className="block"><img src={image} className="max-h-[70vh] w-full rounded-md bg-black object-contain" alt={`Preview of ${m.title}`}/></a></div>}
+        {video&&<div className="space-y-2"><h2 className="font-medium">Video preview</h2><video src={video} poster={image??undefined} controls playsInline preload="metadata" className="max-h-[70vh] w-full rounded-md bg-black"/> </div>}
+        {!image&&!video&&<p role="alert" className="rounded-md border border-amber-300 p-8 text-sm">Preview unavailable. Do not approve this submission until its private preview has been generated and can be inspected.</p>}
         <dl className="space-y-2 text-sm">
           <div><dt className="font-medium">Contributor ID</dt><dd className="break-all">{a.contributor_id}</dd></div>
-          <div><dt className="font-medium">File</dt><dd>{a.original_filename} · {a.media_type} · {a.width} × {a.height}</dd></div>
+          <div><dt className="font-medium">File</dt><dd>{a.original_filename} · {a.media_type} · {a.width} × {a.height}</dd><dd>Submitted: {a.created_at ? new Date(a.created_at).toLocaleString("en") : "Date unavailable"}</dd></div>
           <div><dt className="font-medium">Processing and scan</dt><dd>{a.processing_status} · {upload.data?.scan_status??"unknown"}</dd></div>
           <div><dt className="font-medium">Ownership</dt><dd>{ownership.data?.declared_owner?"Declared":"Missing"} · Third-party content: {ownership.data?.third_party_content?"yes":"no / unknown"}</dd></div>
           <div><dt className="font-medium">Releases</dt><dd>People: {m.contains_people?"required":"not indicated"}; property: {m.contains_property?"required":"not indicated"}</dd>
@@ -65,7 +67,7 @@ export default async function ReviewPage({params,searchParams}: {params:Promise<
             <Button disabled={!image||(a.media_type==="video"&&!video)||upload.data?.scan_status!=="clean"||a.processing_status!=="succeeded"} type="submit">Approve and publish</Button>
           </form>
           <form action={decideAsset.bind(null,id,"rejected")} className="space-y-3 border-t border-line pt-4">
-            <label className="block text-sm font-medium">Rejection reason<select name="reason" required className="mt-1 w-full rounded border border-line p-2"><option value="">Choose a reason</option>{["Technical quality","Metadata","Copyright or licensing","Release documentation","Content policy","Other"].map(x=><option key={x}>{x}</option>)}</select></label>
+            <label className="block text-sm font-medium">Rejection reason<select name="reason" required className="mt-1 w-full rounded border border-line p-2"><option value="">Choose a reason</option>{["Technical quality","Metadata","Copyright or licensing","Release documentation","Content policy","AI-generated content prohibited","Other"].map(x=><option key={x}>{x}</option>)}</select></label>
             <label className="block text-sm font-medium">Feedback to contributor<textarea name="feedback" required maxLength={1500} rows={4} className="mt-1 w-full rounded border border-line p-2"/></label>
             <Button type="submit" variant="outline">Reject and return for changes</Button>
           </form>
