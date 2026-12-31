@@ -21,10 +21,15 @@ export async function decideAsset(id: string, decision: "approved" | "rejected",
   await requireRole(["admin", "moderator"]);
   const asset = z.string().uuid().parse(id);
   const path = `/admin/moderation/${asset}`;
-  const feedback = String(fd.get("feedback") ?? "").trim();
+  const reason = String(fd.get("reason") ?? "");
+  let feedback = String(fd.get("feedback") ?? "").trim();
+  if (decision === "rejected" && reason === "AI-generated content prohibited") {
+    const warning = "AI-generated content is prohibited on MediaFlicker. Uploading AI-generated content may result in account suspension. Please submit original, human-created work only.";
+    feedback = feedback ? `${warning}\n\nModerator notes: ${feedback}` : warning;
+  }
   if (feedback.length > 1500) redirect(path + "?error=Feedback%20is%20too%20long.");
   const db = await createClient();
-  const { error } = await db.rpc("review_asset", { p_asset: asset, p_decision: decision, p_reason: String(fd.get("reason") ?? ""), p_feedback: feedback });
+  const { error } = await db.rpc("review_asset", { p_asset: asset, p_decision: decision, p_reason: reason, p_feedback: feedback });
   if (error) redirect(path + "?error=" + encodeURIComponent(error.message.match(/^review: (.+)$/)?.[1] ?? "Review could not be saved."));
   await notifyReviewDecision(asset);
   revalidatePath("/admin/moderation");
