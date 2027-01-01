@@ -1,0 +1,37 @@
+name: Private media worker (manual pilot)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mediaflicker-private-worker
+  cancel-in-progress: false
+
+jobs:
+  process-one:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build private worker image
+        run: docker build -f Dockerfile.private-worker -t mediaflicker-private-worker .
+
+      - name: Process at most one queued private test upload
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          test -n "$NEXT_PUBLIC_SUPABASE_URL"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          docker run --rm \
+            -e NEXT_PUBLIC_SUPABASE_URL \
+            -e SUPABASE_SERVICE_ROLE_KEY \
+            -e MEDIA_STORAGE_PROVIDER=supabase \
+            -e MEDIA_WORKER_ENABLED=true \
+            -e MEDIA_WORKER_ONESHOT=true \
+            mediaflicker-private-worker

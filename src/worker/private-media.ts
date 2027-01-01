@@ -93,6 +93,17 @@ async function main() {
     if (await scanFile(eicar) !== "infected") throw new Error("Malware scanner failed to detect the antivirus test file");
     console.log("Scanner self-test passed: clean file accepted, antivirus test file detected.");
   } finally { await rm(dir,{recursive:true,force:true}); }
+  if (process.env.MEDIA_WORKER_ONESHOT === "true") {
+    // GitHub-hosted runners are ephemeral: claim at most one job and exit.
+    // The database lease and token prevent overlapping runs from committing.
+    const {data,error} = await db.rpc("claim_private_media_job");
+    if (error) throw new Error("Queue not available");
+    const job = (data as Job[] | null)?.[0];
+    if (job) await processJob(job);
+    else console.log("No pending private media jobs.");
+    return;
+  }
+
   console.log("Private media worker ready; checking for uploads every 15 seconds.");
   // Lets staff see on the health page whether a scanning worker is running.
   const beat = async () => {
