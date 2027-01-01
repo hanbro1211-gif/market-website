@@ -7,9 +7,10 @@ set -eu
 # Download the current signatures before accepting any media-processing work.
 freshclam --stdout
 
-# The worker scans uploads through ClamD's loopback INSTREAM protocol on 127.0.0.1:3310.
-# Do not rely on the distro's disabled/default daemon configuration: create a minimal,
-# private, TCP-loopback-only config that works when this container runs as the node user.
+# Run ClamD as the same unprivileged user as the worker and expose its startup
+# diagnostics to Railway if it cannot bind or load the signature database.
+command -v clamd
+clamd --version
 cat > /tmp/clamd.conf <<'CLAMD_EOF'
 DatabaseDirectory /var/lib/clamav
 TemporaryDirectory /tmp
@@ -18,6 +19,7 @@ LogFileMaxSize 2M
 LogTime yes
 PidFile /tmp/clamd.pid
 Foreground yes
+User node
 TCPSocket 3310
 TCPAddr 127.0.0.1
 MaxThreads 2
@@ -26,7 +28,7 @@ CommandReadTimeout 180
 StreamMaxLength 200M
 CLAMD_EOF
 
-clamd --config-file=/tmp/clamd.conf --foreground &
+clamd --config-file=/tmp/clamd.conf --foreground >/tmp/clamd-process.log 2>&1 &
 CLAMD_PID=$!
 trap 'kill "$CLAMD_PID" 2>/dev/null || true' EXIT INT TERM
 
@@ -38,12 +40,18 @@ function ping() {
   return new Promise((resolve) => {
     const socket = net.createConnection({ host: "127.0.0.1", port: 3310 });
     let reply = "";
-    const finish = (ok) => { socket.destroy(); resolve(ok); };
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(ok);
+    };
     socket.setTimeout(1500, () => finish(false));
-    socket.once("connect", () => socket.write("zPING\0"));
+    socket.once("connect", () => socket.write("zPING\\0"));
     socket.on("data", (chunk) => {
       reply += chunk.toString("utf8");
-      if (reply.includes("\0")) finish(reply === "PONG\0");
+      if (reply.includes("\\0")) finish(reply === "PONG\\0");
     });
     socket.once("error", () => finish(false));
     socket.once("close", () => finish(false));
@@ -59,8 +67,8 @@ function ping() {
   }
   console.error("[media-worker] ClamAV did not become ready; refusing to start.");
   process.exit(1);
-})();
+})().catch((error) => {
+  console.error("[media-worker] ClamAV readiness check failed:", error);
+  process.exit(1);
+});
 NODE
-
-# Keep the container fail-closed: no HTTP endpoint is exposed unless ClamD is ready.
-npm run start
