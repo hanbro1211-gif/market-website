@@ -1,5 +1,5 @@
-#!/bin/sh
-set -eu
+#!/bin/bash
+set -euo pipefail
 : "${SUPABASE_SERVICE_ROLE_KEY:?Required}"
 : "${INNGEST_SIGNING_KEY:?Required}"
 : "${INNGEST_EVENT_KEY:?Required}"
@@ -29,12 +29,17 @@ CLAMD_EOF
 
 clamd --config-file=/tmp/clamd.conf --foreground >/tmp/clamd-process.log 2>&1 &
 CLAMD_PID=$!
-trap 'kill "$CLAMD_PID" 2>/dev/null || true' EXIT INT TERM
+
+cleanup() {
+  for pid in "${WEB_PID:-}" "${WORKER_PID:-}" "${CLAMD_PID:-}"; do
+    if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi
+  done
+}
+trap cleanup EXIT INT TERM
 
 # Require a protocol-level PONG before starting the web/Inngest endpoint.
 if ! node <<'NODE'
 const net = require("node:net");
-// ClamAV loads several million signatures on a cold container; allow up to five minutes.
 const deadline = Date.now() + 300000;
 function ping() {
   return new Promise((resolve) => {
@@ -80,5 +85,14 @@ then
   exit 1
 fi
 
-# Keep the container fail-closed: no HTTP endpoint is exposed unless ClamD is ready.
-npm run start
+# Start the actual polling process as well as the HTTP/Inngest endpoint.
+# Previously this image only ran "next start", so no process updated
+# worker_heartbeats or claimed private-media jobs.
+node /app/dist/private-worker.cjs &
+WORKER_PID=$!
+npm run start &
+WEB_PID=$!
+
+# Treat either process exiting as a container failure so Railway restarts
+# the complete worker instead of leaving uploads waiting indefinitely.
+wait -n "$WORKER_PID" "$WEB_PID"
