@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
-: "${SUPABASE_SERVICE_ROLE_KEY:?Required}"
-: "${INNGEST_SIGNING_KEY:?Required}"
-: "${INNGEST_EVENT_KEY:?Required}"
+: "\${SUPABASE_SERVICE_ROLE_KEY:?Required}"
+: "\${INNGEST_SIGNING_KEY:?Required}"
+: "\${INNGEST_EVENT_KEY:?Required}"
 
 # Download the current signatures before accepting any media-processing work.
 freshclam --stdout
@@ -33,7 +33,7 @@ CLAMD_PID=$!
 trap 'kill "$CLAMD_PID" 2>/dev/null || true' EXIT INT TERM
 
 # Require a protocol-level PONG before starting the web/Inngest endpoint.
-node <<'NODE'
+if ! node <<'NODE'
 const net = require("node:net");
 const deadline = Date.now() + 90000;
 function ping() {
@@ -48,10 +48,10 @@ function ping() {
       resolve(ok);
     };
     socket.setTimeout(1500, () => finish(false));
-    socket.once("connect", () => socket.write("zPING\\0"));
+    socket.once("connect", () => socket.write("zPING\0"));
     socket.on("data", (chunk) => {
       reply += chunk.toString("utf8");
-      if (reply.includes("\\0")) finish(reply === "PONG\\0");
+      if (reply.includes("\0")) finish(reply === "PONG\0");
     });
     socket.once("error", () => finish(false));
     socket.once("close", () => finish(false));
@@ -72,3 +72,13 @@ function ping() {
   process.exit(1);
 });
 NODE
+then
+  echo "[media-worker] ClamAV process output:" >&2
+  cat /tmp/clamd-process.log >&2 || true
+  echo "[media-worker] ClamAV daemon log:" >&2
+  cat /tmp/clamd.log >&2 || true
+  exit 1
+fi
+
+# Keep the container fail-closed: no HTTP endpoint is exposed unless ClamD is ready.
+npm run start
