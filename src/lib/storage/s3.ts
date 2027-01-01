@@ -17,25 +17,32 @@ import { TEST_ORIGINALS_BUCKET, TEST_PREVIEWS_BUCKET } from "@/lib/uploads/priva
  * Buckets: originals (private), staging previews (private; signed URLs). Public previews use authorized, short-lived signed staging URLs.
  */
 export const BUCKETS = {
-  get originals() { return supabaseStorageMode() ? TEST_ORIGINALS_BUCKET : process.env.R2_BUCKET_ORIGINALS ?? ""; },
-  get staging() { return supabaseStorageMode() ? TEST_PREVIEWS_BUCKET : process.env.R2_BUCKET_STAGING ?? ""; },
+  get originals() { return supabaseStorageMode() ? TEST_ORIGINALS_BUCKET : process.env.S3_BUCKET_ORIGINALS ?? process.env.R2_BUCKET_ORIGINALS ?? ""; },
+  get staging() { return supabaseStorageMode() ? TEST_PREVIEWS_BUCKET : process.env.S3_BUCKET_STAGING ?? process.env.R2_BUCKET_STAGING ?? ""; },
 };
 
 export function storageConfigured(): boolean {
   if (supabaseStorageMode()) return supabaseStorageConfigured();
   const e = process.env;
-  const endpoint = e.R2_ACCOUNT_ID || e.S3_ENDPOINT;
-  return Boolean(endpoint && e.R2_ACCESS_KEY_ID && e.R2_SECRET_ACCESS_KEY && e.R2_BUCKET_ORIGINALS && e.R2_BUCKET_STAGING && e.R2_BUCKET_ORIGINALS !== e.R2_BUCKET_STAGING);
+  const endpoint = e.S3_ENDPOINT || (e.R2_ACCOUNT_ID ? `https://${e.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : "");
+  const accessKey = e.S3_ACCESS_KEY_ID || e.AWS_ACCESS_KEY_ID || e.R2_ACCESS_KEY_ID;
+  const secretKey = e.S3_SECRET_ACCESS_KEY || e.AWS_SECRET_ACCESS_KEY || e.R2_SECRET_ACCESS_KEY;
+  const originals = e.S3_BUCKET_ORIGINALS || e.R2_BUCKET_ORIGINALS;
+  const staging = e.S3_BUCKET_STAGING || e.R2_BUCKET_STAGING;
+  return Boolean(endpoint && accessKey && secretKey && originals && staging && originals !== staging);
 }
 
 let client: S3Client | null = null;
 function s3() {
   if (supabaseStorageMode() || !storageConfigured()) throw new Error("S3 storage is not configured");
   client ??= new S3Client({
-    region: process.env.S3_REGION ?? "auto",
-    endpoint: process.env.R2_ACCOUNT_ID ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : process.env.S3_ENDPOINT,
-    credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID!, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY! },
-    forcePathStyle: Boolean(process.env.S3_ENDPOINT && !process.env.R2_ACCOUNT_ID),
+    region: process.env.S3_REGION ?? "us-west-004",
+    endpoint: process.env.S3_ENDPOINT || (process.env.R2_ACCOUNT_ID ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : undefined),
+    credentials: {
+      accessKeyId: (process.env.S3_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY_ID)!,
+      secretAccessKey: (process.env.S3_SECRET_ACCESS_KEY || process.env.AWS_SECRET_ACCESS_KEY || process.env.R2_SECRET_ACCESS_KEY)!,
+    },
+    forcePathStyle: Boolean(process.env.S3_ENDPOINT),
     // Newer SDK versions add CRC32 checksums to presigned URLs, which browsers/R2 reject.
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
