@@ -53,10 +53,10 @@ function ping() {
       resolve(ok);
     };
     socket.setTimeout(1500, () => finish(false));
-    socket.once("connect", () => socket.write("zPING\\0"));
+    socket.once("connect", () => socket.write("zPING\0"));
     socket.on("data", (chunk) => {
       reply += chunk.toString("utf8");
-      if (reply.includes("\\0")) finish(reply === "PONG\\0");
+      if (reply.includes("\0")) finish(reply === "PONG\0");
     });
     socket.once("error", () => finish(false));
     socket.once("close", () => finish(false));
