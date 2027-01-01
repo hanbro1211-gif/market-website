@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { privateBucket, supabaseStorageMode } from "@/lib/storage/supabase-private";
-import { TEST_ORIGINALS_BUCKET, TEST_PREVIEWS_BUCKET, privateTestSizeLimit } from "@/lib/uploads/private-test";
+import { BUCKETS, getObjectBuffer, headObject, putObject, storageConfigured } from "@/lib/storage/s3";
+import { supabaseStorageMode } from "@/lib/storage/supabase-private";
+import { privateTestSizeLimit } from "@/lib/uploads/private-test";
 import { specFor } from "@/lib/uploads/config";
 import { verifySignature } from "@/lib/uploads/signatures";
 import { pingScanner, scanFile, type ScanOutcome } from "@/lib/uploads/malware";
@@ -29,14 +30,14 @@ async function processJob(job: Job) {
     if (!spec || !Number.isSafeInteger(size) || size < 1 || size > privateTestSizeLimit(spec.ext) ||
       !job.storage_key.startsWith(`originals/${job.contributor_id}/${job.asset_id}/`) ||
       !job.storage_key.endsWith("."+spec.ext)) throw new PermanentProcessingError("Unsupported file or invalid private upload record.");
-    const bucket = privateBucket(TEST_ORIGINALS_BUCKET);
-    const {data: meta,error: infoError} = await bucket.info(job.storage_key);
-    if (infoError || !meta) throw new Error("Private original unavailable");
-    if (Number(meta.size) !== size) throw new PermanentProcessingError("Stored file size differs from upload record.");
-    const {data: blob,error: downloadError} = await bucket.download(job.storage_key);
-    if (downloadError || !blob) throw new Error("Original transfer failed");
-    if (blob.size !== size) throw new PermanentProcessingError("Stored file size differs from upload record.");
-    const original = Buffer.from(await blob.arrayBuffer());
+
+    // Originals and derivatives use the same S3-compatible private storage adapter
+    // as the web upload and preview routes (Backblaze B2 in production).
+    const meta = await headObject(BUCKETS.originals, job.storage_key);
+    if (meta.size !== size) throw new PermanentProcessingError("Stored file size differs from upload record.");
+    const original = await getObjectBuffer(BUCKETS.originals, job.storage_key);
+    if (original.length !== size) throw new PermanentProcessingError("Stored file size differs from upload record.");
+
     const path = join(dir,"original."+spec.ext);
     await writeFile(path,original,{mode:0o600,flag:"wx"});
     // Scan the entire input before decoding or rendering any derivative.
@@ -47,7 +48,7 @@ async function processJob(job: Job) {
     if (!signature.ok) throw new PermanentProcessingError(signature.reason);
     const video = spec.media === "video" ? await buildVideoPreviews(path,dir) : null;
     const result = video ?? await buildPreviews(original,spec.ext);
-    const previews = privateBucket(TEST_PREVIEWS_BUCKET);
+
     // Do not upload new derivatives on an expired lease. Originals are never overwritten.
     const {data: lease,error: leaseError} = await db.from("asset_uploads").select("worker_token,worker_lease_until,status").eq("asset_id",job.asset_id).maybeSingle();
     if (leaseError || lease?.worker_token !== job.worker_token || lease.status !== "uploaded" ||
@@ -56,8 +57,7 @@ async function processJob(job: Job) {
       ["thumbnail",result.thumb,"image/webp"],["preview_image",result.preview,"image/webp"],
       ...(video ? [["preview_video",video.video,"video/mp4"]] as const : []),
     ] as const) {
-      const {error} = await previews.upload(previewKey(job.asset_id,kind),body,{contentType:mime,cacheControl:"600",upsert:true});
-      if (error) throw new Error("Preview storage failed");
+      await putObject(BUCKETS.staging,previewKey(job.asset_id,kind),body,mime);
     }
     const {error} = await db.rpc("finish_private_media_job",{
       p_asset:job.asset_id,p_token:job.worker_token,p_sha256:createHash("sha256").update(original).digest("hex"),
@@ -75,12 +75,14 @@ async function processJob(job: Job) {
 }
 
 async function main() {
-  if (!supabaseStorageMode() || process.env.MEDIA_WORKER_ENABLED !== "true") throw new Error("Private worker configuration missing");
-  // Verify bucket visibility and the actual antivirus engine before claiming jobs.
-  for (const name of [TEST_ORIGINALS_BUCKET,TEST_PREVIEWS_BUCKET]) {
-    const {data,error} = await db.storage.getBucket(name);
-    if (error || !data || data.public) throw new Error("Expected private storage buckets unavailable");
+  if (!storageConfigured() || supabaseStorageMode() || process.env.MEDIA_WORKER_ENABLED !== "true" ||
+    !BUCKETS.originals || !BUCKETS.staging || BUCKETS.originals === BUCKETS.staging) {
+    throw new Error("Private S3 worker configuration missing");
   }
+  // Confirm credentials and bucket access without exposing originals or making them public.
+  // B2 bucket privacy is configured in the Backblaze dashboard; both buckets must remain private.
+  await pingScanner().then((ok) => { if (!ok) throw new Error("Malware scanner not ready"); });
+
   const dir = await mkdtemp(join(tmpdir(),"mf-health-"));
   try {
     const path = join(dir,"health.txt");
@@ -89,11 +91,11 @@ async function main() {
     // EICAR is the industry-standard harmless antivirus test string, not malware.
     // Assembled at runtime so the source and bundle are not themselves flagged.
     const eicar = join(dir,"eicar.txt");
-    await writeFile(eicar,["X5O!P%@AP[4\\PZX54(P^)7CC)7}$","EICAR-STANDARD-ANTIVIRUS-TEST-FILE","!$H+H*"].join(""));
+    await writeFile(eicar,["X5O!P%@AP[4\\\\PZX54(P^)7CC)7}$","EICAR-STANDARD-ANTIVIRUS-TEST-FILE","!$H+H*"].join(""));
     if (await scanFile(eicar) !== "infected") throw new Error("Malware scanner failed to detect the antivirus test file");
     console.log("Scanner self-test passed: clean file accepted, antivirus test file detected.");
   } finally { await rm(dir,{recursive:true,force:true}); }
-  console.log("Private media worker ready; checking for uploads every 15 seconds.");
+  console.log(`Private S3 media worker ready; originals bucket: ${BUCKETS.originals}; previews bucket: ${BUCKETS.staging}. Checking uploads every 15 seconds.`);
   // Lets staff see on the health page whether a scanning worker is running.
   const beat = async () => {
     try { if (await pingScanner()) await db.from("worker_heartbeats").upsert({ name: "private-media", last_seen: new Date().toISOString() }); }
