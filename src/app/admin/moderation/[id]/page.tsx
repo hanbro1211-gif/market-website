@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/roles";
 import { createClient } from "@/lib/supabase/server";
-import { stagingPreviewUrl } from "@/lib/storage/preview-url";
 import { StatusBadge } from "@/components/contributor/status-badge";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/flash";
@@ -28,8 +27,10 @@ export default async function ReviewPage({params,searchParams}: {params:Promise<
   if(asset.error || meta.error) throw new Error("Review data unavailable");
   if(!asset.data || !meta.data) notFound();
   const a=asset.data,m=meta.data, p=previews.data??[];
-  const image=await stagingPreviewUrl(p.find(x=>x.kind==="preview_image")?.storage_key);
-  const video=await stagingPreviewUrl(p.find(x=>x.kind==="preview_video")?.storage_key);
+  // Route all staff preview delivery through the same authorization gate used by buyers.
+  // The endpoint signs only generated branded derivatives, never the private original.
+  const image=p.some(x=>x.kind==="preview_image")?`/api/preview/${id}/preview_image`:null;
+  const video=p.some(x=>x.kind==="preview_video")?`/api/preview/${id}/preview_video`:null;
   const editable=a.status==="in_review"&&(a.contributor_id!==user.id||roles.includes("admin"));
   const {notice,error}=await searchParams;
   const beat=await db.from("worker_heartbeats").select("last_seen").eq("name","private-media").maybeSingle();

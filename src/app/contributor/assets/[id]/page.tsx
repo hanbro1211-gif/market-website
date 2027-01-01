@@ -12,7 +12,6 @@ import { addRelease, deleteDraft, removeRelease, retryProcessing } from "@/app/c
 import { requireRole } from "@/lib/auth/roles";
 import { aiConfigured } from "@/lib/ai/suggest-metadata";
 import { createClient } from "@/lib/supabase/server";
-import { stagingPreviewUrl } from "@/lib/storage/preview-url";
 import { uploadProcessingConfigured } from "@/lib/processing/config";
 import { formatBytes } from "@/lib/uploads/config";
 
@@ -68,9 +67,10 @@ export default async function AssetEditorPage({ params, searchParams }: { params
 
   const categories = (cats ?? []) as { id: number; slug: string; name: string }[];
   const slugOf = (cid: number | null) => categories.find((c) => c.id === cid)?.slug ?? "";
-  const previewKey = prevs?.find((p) => p.kind === "preview_image")?.storage_key;
-  const preview = await stagingPreviewUrl(previewKey);
-  const video = await stagingPreviewUrl(prevs?.find((p) => p.kind === "preview_video")?.storage_key);
+  // Use the same authenticated preview endpoint as buyers and admins. The route
+  // checks ownership and signs only branded derivatives from the private bucket.
+  const preview = prevs?.some((p) => p.kind === "preview_image") ? `/api/preview/${id}/preview_image` : null;
+  const video = prevs?.some((p) => p.kind === "preview_video") ? `/api/preview/${id}/preview_video` : null;
   const editable = ["uploading", "rejected"].includes(asset.status);
   const ready = asset.processing_status === "succeeded";
 
