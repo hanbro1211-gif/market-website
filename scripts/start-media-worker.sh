@@ -30,7 +30,7 @@ clamd --config-file=/tmp/clamd.conf --foreground &
 CLAMD_PID=$!
 trap 'kill "$CLAMD_PID" 2>/dev/null || true' EXIT INT TERM
 
-# Require a protocol-level PONG before starting the web/ Inngest endpoint.
+# Require a protocol-level PONG before starting the web/Inngest endpoint.
 node <<'NODE'
 const net = require("node:net");
 const deadline = Date.now() + 90000;
@@ -40,10 +40,10 @@ function ping() {
     let reply = "";
     const finish = (ok) => { socket.destroy(); resolve(ok); };
     socket.setTimeout(1500, () => finish(false));
-    socket.once("connect", () => socket.write("zPING\\0"));
+    socket.once("connect", () => socket.write("zPING\0"));
     socket.on("data", (chunk) => {
       reply += chunk.toString("utf8");
-      if (reply.includes("\\0")) finish(reply === "PONG\\0");
+      if (reply.includes("\0")) finish(reply === "PONG\0");
     });
     socket.once("error", () => finish(false));
     socket.once("close", () => finish(false));
