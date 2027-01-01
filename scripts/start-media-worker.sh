@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
-: "\${SUPABASE_SERVICE_ROLE_KEY:?Required}"
-: "\${INNGEST_SIGNING_KEY:?Required}"
-: "\${INNGEST_EVENT_KEY:?Required}"
+: "${SUPABASE_SERVICE_ROLE_KEY:?Required}"
+: "${INNGEST_SIGNING_KEY:?Required}"
+: "${INNGEST_EVENT_KEY:?Required}"
 
 # Download the current signatures before accepting any media-processing work.
 freshclam --stdout
