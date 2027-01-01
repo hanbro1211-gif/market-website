@@ -91,7 +91,7 @@ async function main() {
     // EICAR is the industry-standard harmless antivirus test string, not malware.
     // Assembled at runtime so the source and bundle are not themselves flagged.
     const eicar = join(dir,"eicar.txt");
-    await writeFile(eicar,["X5O!P%@AP[4\\\\PZX54(P^)7CC)7}$","EICAR-STANDARD-ANTIVIRUS-TEST-FILE","!$H+H*"].join(""));
+    await writeFile(eicar,["X5O!P%@AP[4\\PZX54(P^)7CC)7}$","EICAR-STANDARD-ANTIVIRUS-TEST-FILE","!$H+H*"].join(""));
     if (await scanFile(eicar) !== "infected") throw new Error("Malware scanner failed to detect the antivirus test file");
     console.log("Scanner self-test passed: clean file accepted, antivirus test file detected.");
   } finally { await rm(dir,{recursive:true,force:true}); }
