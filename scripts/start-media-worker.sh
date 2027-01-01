@@ -34,7 +34,8 @@ trap 'kill "$CLAMD_PID" 2>/dev/null || true' EXIT INT TERM
 # Require a protocol-level PONG before starting the web/Inngest endpoint.
 if ! node <<'NODE'
 const net = require("node:net");
-const deadline = Date.now() + 90000;
+// ClamAV loads several million signatures on a cold container; allow up to five minutes.
+const deadline = Date.now() + 300000;
 function ping() {
   return new Promise((resolve) => {
     const socket = net.createConnection({ host: "127.0.0.1", port: 3310 });
@@ -64,7 +65,7 @@ function ping() {
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
-  console.error("[media-worker] ClamAV did not become ready; refusing to start.");
+  console.error("[media-worker] ClamAV did not become ready within five minutes; refusing to start.");
   process.exit(1);
 })().catch((error) => {
   console.error("[media-worker] ClamAV readiness check failed:", error);
