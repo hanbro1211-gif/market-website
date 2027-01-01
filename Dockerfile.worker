@@ -17,6 +17,6 @@ COPY --from=build --chown=node:node /app /app
 COPY --chown=node:node scripts/start-media-worker.sh /usr/local/bin/start-media-worker
 RUN chmod +x /usr/local/bin/start-media-worker && chown -R node:node /var/lib/clamav /var/log/clamav
 USER node
-ENV NODE_ENV=production MEDIA_WORKER_ENABLED=true PORT=3000
-EXPOSE 3000
+ENV NODE_ENV=production MEDIA_WORKER_ENABLED=true PORT=8080
+EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/start-media-worker"]
