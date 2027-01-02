@@ -28,5 +28,5 @@ export function watermarkSvg(width: number, height: number, contentWidth = width
   const scale = Math.min((contentWidth * 0.55) / textWidth, (height * 0.12) / 16);
   const left = (width - textWidth * scale) / 2;
   const top = (height - 16 * scale) / 2;
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><title>MediaFlicker watermark</title><g transform="translate(${left} ${top}) scale(${scale})" fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#101827" stroke-width="2.6" opacity=".07">${paths}</g><g stroke="#ffffff" stroke-width="1.6" opacity=".24">${paths}</g></g></svg>`);
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><title>MediaFlicker watermark</title><g transform="translate(${left} ${top}) scale(${scale})" fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#101827" stroke-width="2.6" opacity=".10">${paths}</g><g stroke="#ffffff" stroke-width="1.6" opacity=".34">${paths}</g></g></svg>`);
 }
