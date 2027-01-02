@@ -74,6 +74,44 @@ async function processJob(job: Job) {
   } finally { await rm(dir,{recursive:true,force:true}); }
 }
 
+/** One-off: redraw previews of already processed assets. Changes preview files only, no database rows. */
+async function rebuildPreviews() {
+  const {data: assets,error} = await db.from("assets").select("id,contributor_id").eq("processing_status","succeeded");
+  if (error) throw new Error("Could not list processed assets");
+  let failed = 0;
+  for (const asset of assets ?? []) {
+    const dir = await mkdtemp(join(tmpdir(),"mf-rebuild-"));
+    try {
+      const {data: source} = await db.from("asset_originals").select("storage_key,sha256").eq("asset_id",asset.id).maybeSingle();
+      if (!source?.storage_key.startsWith(`originals/${asset.contributor_id}/${asset.id}/`)) throw new Error("no private original on record");
+      const spec = specFor("file."+source.storage_key.split(".").pop());
+      if (!spec) throw new Error("unsupported file type");
+      const {data: blob,error: downloadError} = await privateBucket(TEST_ORIGINALS_BUCKET).download(source.storage_key);
+      if (downloadError || !blob) throw new Error("original could not be downloaded");
+      const original = Buffer.from(await blob.arrayBuffer());
+      if (createHash("sha256").update(original).digest("hex") !== source.sha256) throw new Error("original does not match its recorded checksum");
+      const path = join(dir,"original."+spec.ext);
+      await writeFile(path,original,{mode:0o600,flag:"wx"});
+      if (await scanFile(path) !== "clean") throw new Error("security scan did not pass");
+      const video = spec.media === "video" ? await buildVideoPreviews(path,dir) : null;
+      const result = video ?? await buildPreviews(original,spec.ext);
+      for (const [kind,body,mime] of [
+        ["thumbnail",result.thumb,"image/webp"],["preview_image",result.preview,"image/webp"],
+        ...(video ? [["preview_video",video.video,"video/mp4"]] as const : []),
+      ] as const) {
+        const {error: uploadError} = await privateBucket(TEST_PREVIEWS_BUCKET).upload(previewKey(asset.id,kind),body,{contentType:mime,cacheControl:"600",upsert:true});
+        if (uploadError) throw new Error("preview could not be stored");
+      }
+      console.log(`Rebuilt previews for ${asset.id}`);
+    } catch (e) {
+      failed++;
+      console.error(`Skipped ${asset.id}: ${e instanceof Error ? e.message : "unknown error"}`);
+    } finally { await rm(dir,{recursive:true,force:true}); }
+  }
+  console.log(`Preview rebuild finished: ${(assets?.length ?? 0) - failed} rebuilt, ${failed} skipped.`);
+  if (failed) process.exitCode = 1;
+}
+
 async function main() {
   if (!supabaseStorageMode() || process.env.MEDIA_WORKER_ENABLED !== "true") throw new Error("Private worker configuration missing");
   // Verify bucket visibility and the actual antivirus engine before claiming jobs.
@@ -93,6 +131,7 @@ async function main() {
     if (await scanFile(eicar) !== "infected") throw new Error("Malware scanner failed to detect the antivirus test file");
     console.log("Scanner self-test passed: clean file accepted, antivirus test file detected.");
   } finally { await rm(dir,{recursive:true,force:true}); }
+  if (process.env.REBUILD_PREVIEWS === "true") return rebuildPreviews();
   console.log("Private media worker ready; checking for uploads every 15 seconds.");
   // Lets staff see on the health page whether a scanning worker is running.
   const beat = async () => {
