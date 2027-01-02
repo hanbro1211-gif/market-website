@@ -19,6 +19,7 @@ LogFileMaxSize 2M
 LogTime yes
 PidFile /tmp/clamd.pid
 Foreground yes
+User node
 TCPSocket 3310
 TCPAddr 127.0.0.1
 MaxThreads 2
