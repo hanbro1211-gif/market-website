@@ -10,3 +10,5 @@ Needs: Windows with Docker Desktop, about 4 GB of memory free for Docker, and an
 4. Wait for `Private media worker ready`. The first start takes several minutes.
 
 `.env.worker.local` holds a key with full database access. Keep it on your own computer, never share or commit it, and delete it if the computer is lost or shared (then rotate the key in Supabase).
+
+To redraw existing previews (for example after a watermark change), run `START-SCANNER.cmd` once, then double-click `REBUILD-PREVIEWS.cmd`. It replaces preview files only.

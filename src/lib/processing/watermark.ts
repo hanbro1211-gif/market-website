@@ -12,8 +12,11 @@ const letters: Record<string, [number, string]> = {
   r: [7, "M1 15V6M1 9Q3 6 6 6"],
 };
 
-/** Repeated diagonal brand artwork, scaled to the output (not the original). */
-export function watermarkSvg(width: number, height: number): Buffer {
+/**
+ * One faint wordmark in the exact centre. contentWidth is the visible picture width when the
+ * frame is padded (portrait video), so the mark never spills onto the black bars.
+ */
+export function watermarkSvg(width: number, height: number, contentWidth = width): Buffer {
   let x = 0;
   const paths = [..."MediaFlicker"].map((c) => {
     const [advance, d] = letters[c]!;
@@ -21,9 +24,9 @@ export function watermarkSvg(width: number, height: number): Buffer {
     x += advance + 1.8;
     return path;
   }).join("");
-  const scale = Math.max(0.22, Math.min(3, width / 480, height / 200));
-  const tileW = (x + 38) * scale;
-  const tileH = 52 * scale;
-  const word = `<g transform="translate(${12 * scale} ${15 * scale}) scale(${scale})" fill="none" stroke-linecap="round" stroke-linejoin="round">`;
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><title>MediaFlicker watermark</title><defs><pattern id="brand" width="${tileW}" height="${tileH}" patternUnits="userSpaceOnUse" patternTransform="rotate(-28)">${word}<g stroke="#101827" stroke-width="3.4" opacity=".35">${paths}</g><g stroke="#ffffff" stroke-width="1.8" opacity=".62">${paths}</g></g></pattern></defs><rect width="100%" height="100%" fill="url(#brand)"/></svg>`);
+  const textWidth = x - 1.8;
+  const scale = Math.min((contentWidth * 0.55) / textWidth, (height * 0.12) / 16);
+  const left = (width - textWidth * scale) / 2;
+  const top = (height - 16 * scale) / 2;
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><title>MediaFlicker watermark</title><g transform="translate(${left} ${top}) scale(${scale})" fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#101827" stroke-width="2.6" opacity=".14">${paths}</g><g stroke="#ffffff" stroke-width="1.6" opacity=".42">${paths}</g></g></svg>`);
 }

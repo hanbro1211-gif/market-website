@@ -38,8 +38,9 @@ export async function buildVideoPreviews(input: string, workDir: string) {
   const overlay = join(workDir, "watermark.png");
   const output = join(workDir, "preview.mp4");
   const poster = join(workDir, "poster.png");
-  // Watermark the entire frame on every frame. Remove audio/metadata from the public copy.
-  await writeFile(overlay, await sharp(watermarkSvg(WIDTH, HEIGHT)).png().toBuffer());
+  // Watermark the centre of every frame. Remove audio/metadata from the public copy.
+  const contentWidth = Math.min(WIDTH, Math.round(width * HEIGHT / height));
+  await writeFile(overlay, await sharp(watermarkSvg(WIDTH, HEIGHT, contentWidth)).png().toBuffer());
   await run(ffmpeg, [
     "-nostdin", "-v", "error", "-y", "-threads", "2", ...localInput, "-i", input,
     "-protocol_whitelist", "file,pipe", "-i", overlay,
